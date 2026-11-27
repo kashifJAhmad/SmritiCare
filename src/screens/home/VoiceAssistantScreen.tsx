@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+﻿import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -9,12 +9,9 @@ import {
   Text,
   View,
 } from "react-native";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-
-import {
-  ExpoSpeechRecognitionModule,
-  useSpeechRecognitionEvent,
-} from "expo-speech-recognition";
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import Voice from "@react-native-voice/voice";
+import { PermissionsAndroid, Platform } from "react-native";
 
 const COLORS = {
   background: "#FBF9F1",
@@ -240,190 +237,82 @@ export default function VoiceAssistantScreen({
   }, [pulse1, pulse2]);
 
   // =========================================================
-  // CHECK SPEECH AVAILABILITY
-  // =========================================================
-
+  // Native speech recognition availability and event handlers
   useEffect(() => {
-    try {
-      const available =
-        ExpoSpeechRecognitionModule.isRecognitionAvailable();
+    let mounted = true;
 
-      setSpeechAvailable(available);
+    Voice.isAvailable()
+      .then((available) => {
+        if (!mounted) return;
+        setSpeechAvailable(Boolean(available));
+        if (!available) {
+          setAssistantState("error");
+          setMessage("Speech recognition is not available on this device.");
+        }
+      })
+      .catch((error) => {
+        console.warn("Speech availability check failed:", error);
+        if (mounted) setSpeechAvailable(false);
+      });
 
-      if (!available) {
-        setAssistantState("error");
+    Voice.onSpeechStart = () => {
+      setAssistantState("listening");
+      setMessage("Listening... speak now");
+    };
 
-        setMessage(
-          "Speech recognition is not available on this device.",
-        );
-      }
-    } catch (error) {
-      console.warn(
-        "SmritiCare: speech recognition availability check failed:",
-        error,
-      );
-
-      setSpeechAvailable(false);
-    }
-  }, []);
-
-  // =========================================================
-  // SPEECH START EVENT
-  // =========================================================
-
-  useSpeechRecognitionEvent("start", () => {
-    setAssistantState("listening");
-    setMessage("Listening... speak now");
-  });
-
-  // =========================================================
-  // SPEECH RESULT EVENT
-  // =========================================================
-
-  useSpeechRecognitionEvent(
-    "result",
-    (event: any) => {
-      const result =
-        event.results?.[0];
-
-      const spokenText =
-        result?.transcript?.trim() ?? "";
-
-      if (!spokenText) {
-        return;
-      }
+    const handleResults = (event: any, isFinal: boolean) => {
+      const spokenText = event.value?.[0]?.trim() ?? "";
+      if (!spokenText) return;
 
       setTranscript(spokenText);
-      lastTranscriptRef.current =
-        spokenText;
+      lastTranscriptRef.current = spokenText;
 
-      /*
-       * We display interim results while the
-       * user is still speaking.
-       */
-      if (!event.isFinal) {
+      if (!isFinal) {
         setAssistantState("listening");
         setMessage("I can hear you...");
         return;
       }
 
-      if (commandExecutedRef.current) {
-        return;
-      }
-
+      if (commandExecutedRef.current) return;
       commandExecutedRef.current = true;
-
       processTranscript(spokenText);
-    },
-  );
+    };
 
-  // =========================================================
-  // SPEECH END EVENT
-  // =========================================================
+    Voice.onSpeechPartialResults = (event) => handleResults(event, false);
+    Voice.onSpeechResults = (event) => handleResults(event, true);
 
-  useSpeechRecognitionEvent("end", () => {
-    /*
-     * If a final result already executed a command,
-     * remain idle.
-     */
-    if (commandExecutedRef.current) {
-      setAssistantState("idle");
-      return;
-    }
-
-    /*
-     * Sometimes the native recognizer ends without
-     * returning a final result.
-     */
-    if (!lastTranscriptRef.current) {
-      setAssistantState("idle");
-
-      setMessage(
-        "I didn't hear anything. Please try again.",
-      );
-    }
-  });
-
-  // =========================================================
-  // SPEECH ERROR EVENT
-  // =========================================================
-
-  useSpeechRecognitionEvent(
-    "error",
-    (event: any) => {
-      console.warn(
-        "SmritiCare: speech recognition error:",
-        event.error,
-        event.message,
-      );
-
-      /*
-       * `aborted` can happen when we intentionally
-       * stop recognition. It should not show an
-       * alarming error to the user.
-       */
-      if (event.error === "aborted") {
+    Voice.onSpeechEnd = () => {
+      if (commandExecutedRef.current) {
         setAssistantState("idle");
-        return;
-      }
-
-      if (event.error === "no-speech") {
+      } else if (!lastTranscriptRef.current) {
         setAssistantState("idle");
-
-        setMessage(
-          "I didn't hear anything. Please try again.",
-        );
-
-        return;
+        setMessage("I didn't hear anything. Please try again.");
       }
+    };
 
-      if (event.error === "not-allowed") {
+    Voice.onSpeechError = (event: any) => {
+      const error = event.error?.message ?? event.message ?? "";
+      console.warn("Speech recognition error:", error);
+
+      if (error.includes("aborted")) {
+        setAssistantState("idle");
+      } else if (error.includes("no-speech")) {
+        setAssistantState("idle");
+        setMessage("I didn't hear anything. Please try again.");
+      } else if (error.includes("permission") || error.includes("not-allowed")) {
         setAssistantState("error");
-
-        setMessage(
-          "Microphone permission is needed to use Voice Assistant.",
-        );
-
-        return;
-      }
-
-      if (
-        event.error ===
-        "service-not-allowed"
-      ) {
+        setMessage("Microphone permission is needed to use Voice Assistant.");
+      } else {
         setAssistantState("error");
-
-        setMessage(
-          "Speech recognition is unavailable on this device.",
-        );
-
-        return;
+        setMessage("Something went wrong with voice recognition. Please try again.");
       }
+    };
 
-      setAssistantState("error");
-
-      setMessage(
-        "Something went wrong with voice recognition. Please try again.",
-      );
-    },
-  );
-
-  // =========================================================
-  // SPEECH NOMATCH
-  // =========================================================
-
-  useSpeechRecognitionEvent(
-    "nomatch",
-    () => {
-      setAssistantState("idle");
-
-      setMessage(
-        "I couldn't understand that. Please try again.",
-      );
-    },
-  );
-
-  // =========================================================
+    return () => {
+      mounted = false;
+      Voice.destroy().then(() => Voice.removeAllListeners()).catch(() => {});
+    };
+  }, []);
   // COMMAND EXECUTION
   // =========================================================
 
@@ -545,106 +434,54 @@ export default function VoiceAssistantScreen({
   // =========================================================
 
   const startListening = async () => {
-    if (
-      assistantState === "processing" ||
-      assistantState === "listening"
-    ) {
-      return;
-    }
+    if (assistantState === "processing") return;
 
     if (!speechAvailable) {
       setAssistantState("error");
-
-      setMessage(
-        "Speech recognition is not available on this device.",
-      );
-
+      setMessage("Speech recognition is not available on this device.");
       return;
     }
 
-    commandExecutedRef.current =
-      false;
-
-    lastTranscriptRef.current =
-      "";
-
+    commandExecutedRef.current = false;
+    lastTranscriptRef.current = "";
     setTranscript("");
 
     try {
-      const permission =
-        await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-
-      if (!permission.granted) {
-        setAssistantState("error");
-
-        setMessage(
-          "Microphone permission is needed to use Voice Assistant.",
+      if (Platform.OS === "android") {
+        const permission = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO
         );
 
-        return;
+        if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+          setAssistantState("error");
+          setMessage("Microphone permission is needed to use Voice Assistant.");
+          return;
+        }
       }
 
       setAssistantState("listening");
-
-      setMessage(
-        "Listening... speak now",
-      );
-
-      ExpoSpeechRecognitionModule.start(
-        {
-          lang: "en-US",
-          interimResults: true,
-          continuous: false,
-        },
-      );
+      setMessage("Listening... speak now");
+      await Voice.start("en-US", { EXTRA_PARTIAL_RESULTS: true });
     } catch (error) {
-      console.warn(
-        "SmritiCare: unable to start speech recognition:",
-        error,
-      );
-
+      console.warn("Unable to start speech recognition:", error);
       setAssistantState("error");
-
-      setMessage(
-        "Unable to start voice recognition. Please try again.",
-      );
+      setMessage("Unable to start voice recognition. Please try again.");
     }
   };
 
-  // =========================================================
-  // STOP LISTENING
-  // =========================================================
-
-  const stopListening = () => {
-    if (
-      assistantState !== "listening"
-    ) {
-      return;
-    }
+  const stopListening = async () => {
+    if (assistantState !== "listening") return;
 
     try {
-      ExpoSpeechRecognitionModule.stop();
-
+      await Voice.stop();
       setAssistantState("processing");
-
-      setMessage(
-        "Processing your request...",
-      );
+      setMessage("Processing your request...");
     } catch (error) {
-      console.warn(
-        "SmritiCare: unable to stop speech recognition:",
-        error,
-      );
-
+      console.warn("Unable to stop speech recognition:", error);
       setAssistantState("error");
-
-      setMessage(
-        "Unable to finish voice recognition. Please try again.",
-      );
+      setMessage("Unable to finish voice recognition. Please try again.");
     }
   };
-
-  // =========================================================
   // SUGGESTION ACTIONS
   // =========================================================
 
@@ -1545,3 +1382,5 @@ const styles = StyleSheet.create({
     color: COLORS.onSurface,
   },
 });
+
+

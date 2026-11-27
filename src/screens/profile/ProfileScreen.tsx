@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -13,10 +13,10 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
-import * as Clipboard from "expo-clipboard";
-import * as Location from "expo-location";
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import * as ImagePicker from "../../utils/imagePickerCompat";
+import Clipboard from "@react-native-clipboard/clipboard";
+import * as Location from "../../utils/locationCompat";
 
 import {
   getMyProfile,
@@ -620,7 +620,7 @@ export default function ProfileScreen({
   try {
     setCopyingPatientCode(true);
 
-    await Clipboard.setStringAsync(patientCode);
+    await Clipboard.setString(patientCode);
 
     showMessage(
       "Code copied",
@@ -1140,7 +1140,7 @@ export default function ProfileScreen({
   };
 
   const renderSectionHeader = (
-    icon: keyof typeof MaterialIcons.glyphMap,
+    icon: string,
     title: string,
     subtitle?: string
   ) => (
@@ -1168,7 +1168,7 @@ export default function ProfileScreen({
   );
 
   const renderInfoRow = (
-    icon: keyof typeof MaterialIcons.glyphMap,
+    icon: string,
     label: string,
     value: string
   ) => (
@@ -1192,7 +1192,7 @@ export default function ProfileScreen({
   );
 
   const renderSwitchRow = (
-    icon: keyof typeof MaterialIcons.glyphMap,
+    icon: string,
     title: string,
     description: string,
     value: boolean,
@@ -3789,3 +3789,4 @@ const styles = StyleSheet.create({
     color: COLORS.onSurfaceVariant,
   },
 });
+

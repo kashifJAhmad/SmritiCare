@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { saveGameResultLocally, saveCognitiveScoreLocally } from '../../database/repositories/gameRepository';
 import { syncManager } from '../../services/syncManager';
 
@@ -59,7 +59,7 @@ type Level = {
   soundTitle: string;
   soundDescription: string;
   soundType: string;
-  options: { label: string; icon: keyof typeof MaterialIcons.glyphMap }[];
+  options: { label: string; icon: string }[];
   correctIndex: number;
   hint: string;
   points: number;

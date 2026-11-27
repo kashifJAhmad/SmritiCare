@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { API_BASE_URL } from "../../constants/api";
 import { getToken } from "../../services/authStorage";
@@ -53,7 +53,7 @@ const COLORS = {
   inverseOnSurface: "#F4F5EE",
 };
 
-type MaterialIconName = keyof typeof MaterialIcons.glyphMap;
+type MaterialIconName = string;
 
 type AlertCategory =
   | "medication"

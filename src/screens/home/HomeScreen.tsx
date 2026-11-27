@@ -9,7 +9,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import QuickAssist from '../../components/QuickAssist';
 
@@ -73,7 +74,7 @@ function NavButton({
 type ActionCardProps = {
   title: string;
   subtitle: string;
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
   onPress: () => void;
   wide?: boolean;
 };
@@ -122,7 +123,7 @@ function ActionCard({
 type FeatureCardProps = {
   title: string;
   description: string;
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
   onPress: () => void;
 };
 

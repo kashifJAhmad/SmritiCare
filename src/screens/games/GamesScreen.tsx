@@ -9,7 +9,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import QuickAssist from '../../components/QuickAssist';
 
 type GamesScreenProps = {
@@ -61,7 +61,7 @@ const COLORS = {
 type Game = {
   title: string;
   description: string;
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
   bg: string;
   iconColor: string;
   bar: string;

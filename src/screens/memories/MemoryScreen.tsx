@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+﻿import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -16,17 +16,12 @@ import {
 } from "react-native";
 
 import QuickAssist from "../../components/QuickAssist";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import * as ImagePicker from "expo-image-picker";
-import * as FileSystem from "expo-file-system/legacy";
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import * as ImagePicker from "../../utils/imagePickerCompat";
 
-import {
-  AudioModule,
-  RecordingPresets,
-  setAudioModeAsync,
-  useAudioRecorder,
-  useAudioRecorderState,
-} from "expo-audio";
+
+import { useAudioRecorderWithStates } from "react-native-nitro-sound";
+import { PermissionsAndroid } from "react-native";
 
 import { getToken } from "../../services/authStorage";
 import { API_BASE_URL } from "../../constants/api";
@@ -115,12 +110,9 @@ export default function MemoryScreen({
 
   const [saving, setSaving] = useState(false);
 
-  const recorder = useAudioRecorder(
-    RecordingPresets.HIGH_QUALITY
-  );
+  const recorder = useAudioRecorderWithStates({ subscriptionDuration: 0.5 });
 
-  const recorderState =
-    useAudioRecorderState(recorder);
+  const recorderState = recorder.state;
 
   const recording = recorderState.isRecording;
 
@@ -270,10 +262,10 @@ export default function MemoryScreen({
 
       if (
         !result.canceled &&
-        result.assets.length > 0
+        Boolean(result.assets?.[0]?.uri)
       ) {
-        const uri = result.assets[0].uri;
-        setSelectedImage(uri);
+        const uri = result.assets?.[0]?.uri;
+        if (uri) setSelectedImage(uri);
         setRecordedAudio(null);
       }
     } catch (error) {
@@ -310,13 +302,13 @@ export default function MemoryScreen({
 
       if (
         !result.canceled &&
-        result.assets.length > 0
+        Boolean(result.assets?.[0]?.uri)
       ) {
-        const uri = result.assets[0].uri;
+        const uri = result.assets?.[0]?.uri;
 
         console.log("CAMERA IMAGE URI:", uri);
 
-        setSelectedImage(uri);
+        if (uri) setSelectedImage(uri);
         setRecordedAudio(null);
       }
     } catch (error) {
@@ -338,42 +330,27 @@ export default function MemoryScreen({
     memoryType: "photo" | "voice",
     token: string,
   ) => {
-    const uploadResult = await FileSystem.uploadAsync(
-      `${API_BASE_URL}/api/memories/upload`,
-      fileUri,
-      {
-        fieldName: "file",
-        uploadType: FileSystem.FileSystemUploadType.MULTIPART,
-        mimeType,
-        parameters: {
-          title: title.trim(),
-          description: description.trim(),
-          category: category.trim() || (memoryType === "photo" ? "Photo" : "Voice"),
-          type: memoryType,
-        },
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      },
-    );
+    const form = new FormData();
+    form.append("file", {
+      uri: fileUri,
+      name: fileName,
+      type: mimeType,
+    } as any);
+    form.append("title", title.trim());
+    form.append("description", description.trim());
+    form.append("category", category.trim() || (memoryType === "photo" ? "Photo" : "Voice"));
+    form.append("type", memoryType);
 
-    let data: any = {};
+    const response = await fetch(`${API_BASE_URL}/api/memories/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    });
 
-    try {
-      data = uploadResult.body
-        ? JSON.parse(uploadResult.body)
-        : {};
-    } catch {
-      data = {};
+    const data: any = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.message || `Upload failed with status ${response.status}.`);
     }
-
-    if (uploadResult.status < 200 || uploadResult.status >= 300) {
-      throw new Error(
-        data.message ||
-          `Upload failed with status ${uploadResult.status}.`,
-      );
-    }
-
     return data;
   };
 
@@ -442,24 +419,17 @@ export default function MemoryScreen({
 
   const startRecording = async () => {
     try {
-      const permission =
-        await AudioModule.requestRecordingPermissionsAsync();
-
-      if (!permission.granted) {
-        Alert.alert(
-          "Microphone permission",
-          "Please allow SmritiCare to use the microphone."
+      if (Platform.OS === "android") {
+        const permission = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO
         );
-        return;
+        if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+          Alert.alert("Microphone permission", "Please allow SmritiCare to use the microphone.");
+          return;
+        }
       }
 
-      await setAudioModeAsync({
-        playsInSilentMode: true,
-        allowsRecording: true,
-      });
-
-      await recorder.prepareToRecordAsync();
-      recorder.record();
+      await recorder.startRecorder();
 
       setSelectedImage(null);
       setRecordedAudio(null);
@@ -480,9 +450,7 @@ export default function MemoryScreen({
 
   const stopRecording = async () => {
     try {
-      await recorder.stop();
-
-      const uri = recorder.uri;
+      const uri = await recorder.stopRecorder();
 
       if (uri) {
         setRecordedAudio(uri);
@@ -690,7 +658,7 @@ export default function MemoryScreen({
               ]}
             >
               <TypeButton
-                icon="📝"
+                icon="ðŸ“"
                 label="Text"
                 active={memoryType === "text"}
                 onPress={() =>
@@ -699,7 +667,7 @@ export default function MemoryScreen({
               />
 
               <TypeButton
-                icon="📷"
+                icon="ðŸ“·"
                 label="Photo"
                 active={memoryType === "photo"}
                 onPress={() =>
@@ -708,7 +676,7 @@ export default function MemoryScreen({
               />
 
               <TypeButton
-                icon="🎙️"
+                icon="ðŸŽ™ï¸"
                 label="Voice"
                 active={memoryType === "voice"}
                 onPress={() =>
@@ -908,7 +876,7 @@ export default function MemoryScreen({
                       style={styles.recordingTime}
                     >
                       {Math.round(
-                        recorderState.durationMillis /
+                        recorderState.currentPosition /
                           1000
                       )}
                       s
@@ -921,14 +889,14 @@ export default function MemoryScreen({
                     style={styles.voicePreview}
                   >
                     <Text style={styles.voiceTitle}>
-                      🎙️ Recording ready
+                      ðŸŽ™ï¸ Recording ready
                     </Text>
 
                     <Text
                       style={styles.voiceDuration}
                     >
                       {Math.round(
-                        recorderState.durationMillis /
+                        recorderState.currentPosition /
                           1000
                       )}{" "}
                       seconds
@@ -1751,3 +1719,6 @@ const styles = StyleSheet.create({
   },
 
 });
+
+
+

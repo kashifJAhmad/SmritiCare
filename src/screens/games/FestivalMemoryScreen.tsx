@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { saveGameResultLocally, saveCognitiveScoreLocally } from '../../database/repositories/gameRepository';
 import { syncManager } from '../../services/syncManager';
 
@@ -58,7 +58,7 @@ type Level = {
   difficulty: string;
   festivalName: string;
   subtitle: string;
-  iconName: keyof typeof MaterialIcons.glyphMap;
+  iconName: string;
   options: string[];
   correctIndex: number;
   hint: string;

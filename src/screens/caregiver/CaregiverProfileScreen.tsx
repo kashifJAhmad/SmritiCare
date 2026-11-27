@@ -18,8 +18,8 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import * as ImagePicker from "../../utils/imagePickerCompat";
 
 import {
   getMyProfile,
@@ -2441,7 +2441,7 @@ function SectionHeader({
   title,
   subtitle,
 }: {
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
   title: string;
   subtitle: string;
 }) {
@@ -2473,7 +2473,7 @@ function InfoRow({
   label,
   value,
 }: {
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
   label: string;
   value: string;
 }) {
@@ -2587,7 +2587,7 @@ function PhotoAction({
   onPress,
   destructive = false,
 }: {
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
   title: string;
   onPress: () => void;
   destructive?: boolean;
@@ -2630,7 +2630,7 @@ function BottomNavItem({
   active = false,
   onPress,
 }: {
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
   label: string;
   active?: boolean;
   onPress?: () => void;

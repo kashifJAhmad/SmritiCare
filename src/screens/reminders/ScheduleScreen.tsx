@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -15,8 +15,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { Ionicons, MaterialIcons } from '@expo/vector-icons';
-import Constants from 'expo-constants';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+
 
 import QuickAssist from '../../components/QuickAssist';
 
@@ -70,7 +71,7 @@ type Task = {
   id: string;
   title: string;
   time: string;
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
   section: 'Morning' | 'Afternoon' | 'Evening';
   completed: boolean;
   style: 'red' | 'blue' | 'green';
@@ -185,7 +186,7 @@ function getTaskStyle(
 
 function getTaskIcon(
   task: ApiTask,
-): keyof typeof MaterialIcons.glyphMap {
+): string {
   const category =
     task.category?.toLowerCase() || '';
 
@@ -442,7 +443,7 @@ export default function ScheduleScreen({
   ) => {
     if (
       Platform.OS === 'web' ||
-      Constants.appOwnership === 'expo'
+      false
     ) {
       return;
     }
@@ -803,7 +804,7 @@ export default function ScheduleScreen({
         newTask.reminderEnabled &&
         !newTask.completed &&
         Platform.OS !== 'web' &&
-        Constants.appOwnership !== 'expo'
+        true
       ) {
         try {
           const { scheduleTaskReminder } = await import(
@@ -861,7 +862,7 @@ export default function ScheduleScreen({
     try {
       if (
         Platform.OS === 'web' ||
-        Constants.appOwnership === 'expo'
+        false
       ) {
         Alert.alert(
           'Reminder',
@@ -946,7 +947,7 @@ export default function ScheduleScreen({
 
           if (
             Platform.OS !== 'web' &&
-            Constants.appOwnership !== 'expo'
+            true
           ) {
             try {
               const {
@@ -1056,7 +1057,7 @@ export default function ScheduleScreen({
 
         if (
           Platform.OS !== 'web' &&
-          Constants.appOwnership !== 'expo'
+          true
         ) {
           try {
             const {
@@ -1817,7 +1818,7 @@ export default function ScheduleScreen({
         >
           <NavButton
             label="Home"
-            icon="⌂"
+            icon="âŒ‚"
             onPress={
               onHome
             }
@@ -1825,7 +1826,7 @@ export default function ScheduleScreen({
 
           <NavButton
             label="Games"
-            icon="🎮"
+            icon="ðŸŽ®"
             onPress={
               onGames
             }
@@ -1833,7 +1834,7 @@ export default function ScheduleScreen({
 
           <NavButton
             label="Schedule"
-            icon="📅"
+            icon="ðŸ“…"
             active
             onPress={
               onSchedule
@@ -1842,7 +1843,7 @@ export default function ScheduleScreen({
 
           <NavButton
             label="Memories"
-            icon="💚"
+            icon="ðŸ’š"
             onPress={
               onMemory
             }
@@ -1850,7 +1851,7 @@ export default function ScheduleScreen({
 
           <NavButton
             label="Profile"
-            icon="👤"
+            icon="ðŸ‘¤"
             onPress={
               onProfile
             }
@@ -2222,7 +2223,7 @@ export default function ScheduleScreen({
 
                           <MaterialIcons
                             name={
-                              option.icon as keyof typeof MaterialIcons.glyphMap
+                              option.icon as string
                             }
                             size={21}
                             color={

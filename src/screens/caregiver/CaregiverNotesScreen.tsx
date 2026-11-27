@@ -8,7 +8,7 @@ import {
     Text,
     View,
 } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type CaregiverNotesScreenProps = {
@@ -80,7 +80,7 @@ type Note = {
     role: string;
     image?: string;
     initials?: string;
-    icon?: keyof typeof MaterialIcons.glyphMap;
+    icon?: string;
 };
 
 const NOTES: Note[] = [
@@ -712,7 +712,7 @@ function TimelineCard({
 /* -------------------------------------------------------------------------- */
 
 type NavItemProps = {
-    icon: keyof typeof MaterialIcons.glyphMap;
+    icon: string;
     label: string;
     active?: boolean;
     onPress?: () => void;

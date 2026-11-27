@@ -13,7 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { API_BASE_URL } from "../../constants/api";
 import { getToken } from "../../services/authStorage";

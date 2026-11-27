@@ -12,7 +12,7 @@ import {
   View,
   Image,
 } from "react-native";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { patientSignup } from "../../services/api";
 import { saveToken } from "../../services/authStorage";

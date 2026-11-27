@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { saveGameResultLocally, saveCognitiveScoreLocally } from '../../database/repositories/gameRepository';
 import { syncManager } from '../../services/syncManager';
 
@@ -122,7 +122,7 @@ export default function ColorSequenceScreen({
   const [showHint, setShowHint] = useState(false);
 
   const currentLevel = LEVELS[currentLevelIndex];
-  const timeoutsRef = useRef<NodeJS.Timeout[]>([]);
+  const timeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const currentScore = useMemo(() => {
     if (status !== 'CORRECT') return 0;
@@ -407,7 +407,7 @@ export default function ColorSequenceScreen({
                   onPress={() => handlePadPress(pad.id)}
                 >
                   <MaterialIcons
-                    name={pad.icon as keyof typeof MaterialIcons.glyphMap}
+                    name={pad.icon as string}
                     size={38}
                     color="#FFFFFF"
                   />

@@ -1,3 +1,4 @@
+﻿import { open } from 'react-native-nitro-sqlite';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CREATE_TABLES_SQL } from './schema';
@@ -722,18 +723,32 @@ export async function initDatabase(): Promise<IDatabase> {
   }
 
   if (Platform.OS !== 'web') {
-    try {
-      const SQLite = await import('expo-sqlite');
-      if (SQLite && typeof SQLite.openDatabaseAsync === 'function') {
-        const nativeDb = await SQLite.openDatabaseAsync('smriticare.db');
-        await nativeDb.execAsync(CREATE_TABLES_SQL);
-        dbInstance = nativeDb as unknown as IDatabase;
-        isInitialized = true;
-        return dbInstance;
-      }
-    } catch (nativeErr) {
-      console.warn('Native SQLite unavailable, using persistent fallback:', nativeErr);
-    }
+    const nativeDb = await open({ name: 'smriticare.db' });
+
+    const adapter: IDatabase = {
+      async execAsync(query) {
+        for (const statement of query.split(';').map(s => s.trim()).filter(Boolean)) {
+          await nativeDb.executeAsync(statement);
+        }
+      },
+      async runAsync(statement, ...params) {
+        const result = await nativeDb.executeAsync(statement, params);
+        return { changes: result.rowsAffected ?? 0, lastInsertRowId: result.insertId ?? 0 };
+      },
+      async getAllAsync<T = any>(statement: string, ...params: any[]): Promise<T[]> {
+        const result = await nativeDb.executeAsync(statement, params);
+        return result.rows._array as T[];
+      },
+      async getFirstAsync<T = any>(statement: string, ...params: any[]): Promise<T | null> {
+        const result = await nativeDb.executeAsync(statement, params);
+        return (result.rows._array[0] as T) ?? null;
+      },
+    };
+
+    await adapter.execAsync(CREATE_TABLES_SQL);
+    dbInstance = adapter;
+    isInitialized = true;
+    return adapter;
   }
 
   // Persistent AsyncStorage storage engine for Expo Go, Native fallback, and Web
@@ -756,3 +771,5 @@ export async function getDatabase(): Promise<IDatabase> {
 
   return dbInstance;
 }
+
+

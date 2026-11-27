@@ -18,7 +18,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_BASE_URL } from "../../constants/api";
@@ -53,7 +53,7 @@ const COLORS = {
   outlineVariant: "#C0C9BB",
 };
 
-type MaterialIconName = keyof typeof MaterialIcons.glyphMap;
+type MaterialIconName = string;
 
 type CaregiverDashboardScreenProps = {
   onBack?: () => void;

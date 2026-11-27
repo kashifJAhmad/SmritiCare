@@ -18,7 +18,8 @@ import {
   View,
 } from "react-native";
 
-import { Ionicons, MaterialIcons } from "@expo/vector-icons";
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { getToken } from "../../services/authStorage";
 import { API_BASE_URL } from "../../constants/api";

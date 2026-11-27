@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { caregiverLogin } from "../../services/auth";
 import { saveAuthSession } from "../../services/authStorage";

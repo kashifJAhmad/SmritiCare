@@ -5,14 +5,14 @@ import {
   StyleSheet,
   Text,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 
 import { colors } from '../../constants/colors';
 import { sizes } from '../../constants/sizes';
 
 interface PrimaryButtonProps {
   title: string;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: string;
   onPress: () => void;
   loading?: boolean;
 }

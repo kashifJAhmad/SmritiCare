@@ -15,7 +15,7 @@ export async function getToken(): Promise<string | null> {
 }
 
 export async function removeToken(): Promise<void> {
-  await AsyncStorage.multiRemove([TOKEN_KEY, USER_ID_KEY]);
+  await Promise.all([AsyncStorage.removeItem(TOKEN_KEY), AsyncStorage.removeItem(USER_ID_KEY)]);
 }
 
 export async function saveAuthenticatedUserId(userId: string): Promise<void> {
@@ -34,10 +34,7 @@ export async function saveAuthSession(
   token: string,
   role: AuthRole,
 ): Promise<void> {
-  await AsyncStorage.multiSet([
-    [TOKEN_KEY, token],
-    [ROLE_KEY, role],
-  ]);
+  await Promise.all([AsyncStorage.setItem(TOKEN_KEY, token), AsyncStorage.setItem(ROLE_KEY, role)]);
 }
 
 export async function getAuthRole(): Promise<AuthRole | null> {
@@ -51,9 +48,5 @@ export async function getAuthRole(): Promise<AuthRole | null> {
 }
 
 export async function clearAuthSession(): Promise<void> {
-  await AsyncStorage.multiRemove([
-    TOKEN_KEY,
-    ROLE_KEY,
-    USER_ID_KEY,
-  ]);
+  await Promise.all([AsyncStorage.removeItem(TOKEN_KEY), AsyncStorage.removeItem(ROLE_KEY), AsyncStorage.removeItem(USER_ID_KEY)]);
 }

@@ -1,60 +1,33 @@
-import * as Notifications from "expo-notifications";
+﻿import notifee, {
+  AndroidImportance,
+  TriggerType,
+  RepeatFrequency,
+} from "@notifee/react-native";
 import { Platform } from "react-native";
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
-
-export type ReminderRepeatType =
-  | "NONE"
-  | "DAILY"
-  | "WEEKLY"
-  | "MONTHLY";
+export type ReminderRepeatType = "NONE" | "DAILY" | "WEEKLY" | "MONTHLY";
 
 export async function requestNotificationPermission(): Promise<boolean> {
   try {
-    const existingPermission =
-      await Notifications.getPermissionsAsync();
-
-    let finalStatus = existingPermission.status;
-
-    if (finalStatus !== "granted") {
-      const requestedPermission =
-        await Notifications.requestPermissionsAsync();
-
-      finalStatus = requestedPermission.status;
-    }
-
-    if (finalStatus !== "granted") {
-      return false;
-    }
-
+    const settings = await notifee.requestPermission();
     if (Platform.OS === "android") {
-      await Notifications.setNotificationChannelAsync(
-        "task-reminders",
-        {
-          name: "Task Reminders",
-          description:
-            "Reminders for scheduled SmritiCare activities.",
-          importance: Notifications.AndroidImportance.HIGH,
-          vibrationPattern: [0, 250, 250, 250],
-          lockscreenVisibility:
-            Notifications.AndroidNotificationVisibility.PUBLIC,
-        },
-      );
+      await notifee.createChannel({
+        id: "task-reminders",
+        name: "Task Reminders",
+        description: "Reminders for scheduled SmritiCare activities.",
+        importance: AndroidImportance.HIGH,
+        vibration: true,
+        vibrationPattern: [0, 250, 250, 250],
+      });
     }
-
-    return true;
+    return settings.authorizationStatus >= 1;
   } catch (error) {
     console.error("NOTIFICATION PERMISSION ERROR:", error);
     return false;
   }
 }
+
+const channelId = Platform.OS === "android" ? "task-reminders" : undefined;
 
 export async function sendTaskReminderNow(
   taskId: string,
@@ -62,42 +35,19 @@ export async function sendTaskReminderNow(
   description?: string | null,
 ): Promise<boolean> {
   try {
-    if (Platform.OS === "web") {
-      return false;
-    }
+    if (Platform.OS === "web" || !(await requestNotificationPermission())) return false;
 
-    const hasPermission =
-      await requestNotificationPermission();
+    const id = await notifee.createTriggerNotification({
+      title: "SmritiCare Reminder",
+      body: description?.trim() ? `${title}: ${description.trim()}` : title,
+      data: { taskId, type: "task-reminder-now" },
+      android: { channelId: channelId!, pressAction: { id: "default" } },
+    }, {
+      type: TriggerType.TIMESTAMP,
+      timestamp: Date.now() + 1000,
+    });
 
-    if (!hasPermission) {
-      return false;
-    }
-
-    const notificationId =
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: "SmritiCare Reminder",
-          body: description?.trim()
-            ? `${title}: ${description.trim()}`
-            : title,
-          data: {
-            taskId,
-            type: "task-reminder-now",
-          },
-        },
-        trigger: {
-          type:
-            Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: 1,
-          repeats: false,
-          channelId:
-            Platform.OS === "android"
-              ? "task-reminders"
-              : undefined,
-        },
-      });
-
-    return Boolean(notificationId);
+    return Boolean(id);
   } catch (error) {
     console.error("SEND TASK REMINDER ERROR:", error);
     return false;
@@ -113,151 +63,54 @@ export async function scheduleTaskReminder(
   completed = false,
 ): Promise<string | null> {
   try {
-    if (Platform.OS === "web") {
-      return null;
-    }
+    if (Platform.OS === "web" || !reminderEnabled || completed) return null;
+    if (!(await requestNotificationPermission())) return null;
 
-    // Completed tasks must never receive a new reminder.
-    if (!reminderEnabled || completed) {
-      return null;
-    }
-
-    const hasPermission =
-      await requestNotificationPermission();
-
-    if (!hasPermission) {
-      return null;
-    }
-
-    const scheduledDate = new Date(scheduledAt);
-
-    if (Number.isNaN(scheduledDate.getTime())) {
-      throw new Error("Invalid reminder date.");
-    }
-
-    if (
-      scheduledDate.getTime() <= Date.now() &&
-      repeatType === "NONE"
-    ) {
+    const date = new Date(scheduledAt);
+    if (Number.isNaN(date.getTime())) throw new Error("Invalid reminder date.");
+    if (date.getTime() <= Date.now() && repeatType === "NONE") {
       throw new Error("Reminder time must be in the future.");
     }
 
-    let trigger:
-      | Notifications.NotificationTriggerInput
-      | null = null;
+    const trigger: any = {
+      type: TriggerType.TIMESTAMP,
+      timestamp: date.getTime(),
+    };
 
-    switch (repeatType) {
-      case "DAILY":
-        trigger = {
-          type:
-            Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: scheduledDate.getHours(),
-          minute: scheduledDate.getMinutes(),
-          channelId:
-            Platform.OS === "android"
-              ? "task-reminders"
-              : undefined,
-        };
-        break;
+    if (repeatType === "DAILY") trigger.repeatFrequency = RepeatFrequency.DAILY;
+    if (repeatType === "WEEKLY") trigger.repeatFrequency = RepeatFrequency.WEEKLY;
 
-      case "WEEKLY":
-        trigger = {
-          type:
-            Notifications.SchedulableTriggerInputTypes.WEEKLY,
-          weekday:
-            scheduledDate.getDay() === 0
-              ? 1
-              : scheduledDate.getDay() + 1,
-          hour: scheduledDate.getHours(),
-          minute: scheduledDate.getMinutes(),
-          channelId:
-            Platform.OS === "android"
-              ? "task-reminders"
-              : undefined,
-        };
-        break;
+    // Notifee has no native MONTHLY repeat frequency.
+    // Monthly reminders are currently scheduled for their next occurrence only.
 
-      case "MONTHLY":
-        trigger = {
-          type:
-            Notifications.SchedulableTriggerInputTypes.MONTHLY,
-          day: scheduledDate.getDate(),
-          hour: scheduledDate.getHours(),
-          minute: scheduledDate.getMinutes(),
-          channelId:
-            Platform.OS === "android"
-              ? "task-reminders"
-              : undefined,
-        };
-        break;
-
-      case "NONE":
-      default:
-        trigger = {
-          type:
-            Notifications.SchedulableTriggerInputTypes.DATE,
-          date: scheduledDate,
-          channelId:
-            Platform.OS === "android"
-              ? "task-reminders"
-              : undefined,
-        };
-        break;
-    }
-
-    return await Notifications.scheduleNotificationAsync({
-      content: {
-        title: "SmritiCare Reminder",
-        body: title,
-        data: {
-          taskId,
-          type: "task-reminder",
-          repeatType,
-        },
-      },
-      trigger,
-    });
+    return await notifee.createTriggerNotification({
+      title: "SmritiCare Reminder",
+      body: title,
+      data: { taskId, type: "task-reminder", repeatType },
+      android: { channelId: channelId!, pressAction: { id: "default" } },
+    }, trigger);
   } catch (error) {
     console.error("SCHEDULE TASK REMINDER ERROR:", error);
     return null;
   }
 }
 
-export async function cancelTaskReminder(
-  notificationId: string | null,
-): Promise<void> {
-  if (!notificationId) {
-    return;
-  }
-
+export async function cancelTaskReminder(notificationId: string | null): Promise<void> {
+  if (!notificationId) return;
   try {
-    await Notifications.cancelScheduledNotificationAsync(
-      notificationId,
-    );
+    await notifee.cancelTriggerNotification(notificationId);
   } catch (error) {
     console.error("CANCEL TASK REMINDER ERROR:", error);
   }
 }
 
-export async function cancelTaskRemindersByTaskId(
-  taskId: string,
-): Promise<void> {
-  if (!taskId) {
-    return;
-  }
-
+export async function cancelTaskRemindersByTaskId(taskId: string): Promise<void> {
+  if (!taskId) return;
   try {
-    const scheduled =
-      await Notifications.getAllScheduledNotificationsAsync();
-
-    for (const notification of scheduled) {
-      const notificationTaskId =
-        notification.content.data?.taskId;
-
-      if (String(notificationTaskId || "") === taskId) {
-        await Notifications.cancelScheduledNotificationAsync(
-          notification.identifier,
-        );
+    const scheduled = await notifee.getTriggerNotifications();
+    for (const item of scheduled) {
+      if (String(item.notification.data?.taskId ?? "") === taskId && item.notification.id) {
+        await notifee.cancelTriggerNotification(item.notification.id);
       }
     }
   } catch (error) {
@@ -267,17 +120,10 @@ export async function cancelTaskRemindersByTaskId(
 
 export async function cancelAllTaskReminders(): Promise<void> {
   try {
-    const scheduled =
-      await Notifications.getAllScheduledNotificationsAsync();
-
-    for (const notification of scheduled) {
-      const taskId =
-        notification.content.data?.taskId;
-
-      if (taskId) {
-        await Notifications.cancelScheduledNotificationAsync(
-          notification.identifier,
-        );
+    const scheduled = await notifee.getTriggerNotifications();
+    for (const item of scheduled) {
+      if (item.notification.data?.taskId && item.notification.id) {
+        await notifee.cancelTriggerNotification(item.notification.id);
       }
     }
   } catch (error) {
@@ -287,12 +133,8 @@ export async function cancelAllTaskReminders(): Promise<void> {
 
 export async function getScheduledTaskReminders() {
   try {
-    const scheduled =
-      await Notifications.getAllScheduledNotificationsAsync();
-
-    return scheduled.filter((notification) =>
-      Boolean(notification.content.data?.taskId),
-    );
+    const scheduled = await notifee.getTriggerNotifications();
+    return scheduled.filter((item) => Boolean(item.notification.data?.taskId));
   } catch (error) {
     console.error("GET SCHEDULED TASK REMINDERS ERROR:", error);
     return [];

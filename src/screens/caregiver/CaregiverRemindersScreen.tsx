@@ -11,7 +11,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { API_BASE_URL } from "../../constants/api";
 import { getToken } from "../../services/authStorage";
@@ -529,7 +529,7 @@ function BottomNavItem({
   active = false,
   onPress,
 }: {
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
   label: string;
   active?: boolean;
   onPress?: () => void;

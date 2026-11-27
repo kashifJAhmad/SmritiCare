@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const COLORS = {
@@ -39,7 +39,7 @@ const COLORS = {
   error: "#BA1A1A",
 };
 
-type MaterialIconName = keyof typeof MaterialIcons.glyphMap;
+type MaterialIconName = string;
 
 type CognitiveProgressScreenProps = {
   onBack?: () => void;
