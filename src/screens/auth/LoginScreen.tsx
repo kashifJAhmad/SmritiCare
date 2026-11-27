@@ -1,6 +1,5 @@
 import { Alert, ActivityIndicator } from "react-native";
 import { patientLogin } from "../../services/api";
-import { saveToken } from "../../services/authStorage";
 import React, { useState } from 'react';
 import {
   Image,
@@ -17,7 +16,7 @@ import {
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 type LoginScreenProps = {
-  onLogin: () => void;
+  onLogin: (token: string, user: Awaited<ReturnType<typeof patientLogin>>["user"]) => void;
   onSignup: () => void;
   onBack?: () => void;
   onCaregiver?: () => void;
@@ -69,11 +68,9 @@ export default function LoginScreen({
         throw new Error("Login succeeded but no authentication token was returned.");
       }
 
-      await saveToken(result.token);
-
       setLoading(false);
 
-      onLogin();
+      onLogin(result.token, result.user);
     } catch (error) {
       setLoading(false);
 

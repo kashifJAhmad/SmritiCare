@@ -69,6 +69,7 @@ import { getCurrentCaregiver } from "./src/services/auth";
 
 import {
   clearAuthSession,
+  getAuthenticatedUserId,
   getAuthRole,
   getToken,
   saveAuthSession,
@@ -338,10 +339,10 @@ function AppContent() {
       );
 
       try {
-        const cached =
-          await getLocalProfile(
-            "patient_local",
-          );
+        const cachedUserId = await getAuthenticatedUserId();
+        const cached = (cachedUserId
+          ? await getLocalProfile(cachedUserId)
+          : null) ?? await getLocalProfile("patient_local");
 
         if (cached) {
           const localPatient: PatientUser = {
@@ -436,17 +437,39 @@ function AppContent() {
   // PATIENT LOGIN
   // ============================================================
 
-  const handlePatientLogin = async (
-    token?: string,
+  const activatePatientSession = async (
+    token: string,
+    user: PatientUser,
   ) => {
     try {
-      if (token) {
-        await saveAuthSession(
-          token,
-          "patient",
-        );
+      await saveAuthSession(token, "patient");
+      setPatient(user);
+      syncManager.setUserId(user.id);
+      try {
+        await saveLocalProfile({
+          userId: user.id,
+          fullName: user.fullName,
+          email: user.email,
+          role: user.role,
+          age: user.age,
+          phone: user.phone,
+          dateOfBirth: user.dateOfBirth,
+          gender: user.gender,
+          address: user.address,
+          city: user.city,
+          bloodGroup: user.bloodGroup,
+          medicalNotes: user.medicalNotes,
+          profileImageUrl: user.profileImageUrl,
+          language: user.language ?? undefined,
+          caregiverName: user.caregiverName,
+          caregiverAccess: user.caregiverAccess,
+          gpsSharing: user.gpsSharing,
+          textSize: user.textSize ?? undefined,
+          syncStatus: "SYNCED",
+        });
+      } catch (cacheError) {
+        console.warn("SmritiCare: unable to cache patient profile:", cacheError);
       }
-
       setScreen("home");
     } catch (error) {
       console.warn(
@@ -458,31 +481,15 @@ function AppContent() {
     }
   };
 
+  const handlePatientLogin = (token: string, user: PatientUser) =>
+    activatePatientSession(token, user);
+
   // ============================================================
   // PATIENT SIGNUP
   // ============================================================
 
-  const handlePatientSignup = async (
-    token?: string,
-  ) => {
-    try {
-      if (token) {
-        await saveAuthSession(
-          token,
-          "patient",
-        );
-      }
-
-      setScreen("home");
-    } catch (error) {
-      console.warn(
-        "SmritiCare: unable to save patient signup session:",
-        error,
-      );
-
-      setScreen("welcome");
-    }
-  };
+  const handlePatientSignup = (token: string, user: PatientUser) =>
+    activatePatientSession(token, user);
 
   // ============================================================
   // CAREGIVER LOGIN

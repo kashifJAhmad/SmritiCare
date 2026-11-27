@@ -15,10 +15,9 @@ import {
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { patientSignup } from "../../services/api";
-import { saveToken } from "../../services/authStorage";
 
 type SignupScreenProps = {
-  onSignup: (token?: string) => void;
+  onSignup: (token: string, user: Awaited<ReturnType<typeof patientSignup>>["user"]) => void;
   onLogin: () => void;
   onBack?: () => void;
 };
@@ -145,8 +144,6 @@ export default function SignupScreen({
           cleanLanguage || undefined,
       });
 
-      await saveToken(result.token);
-
       setLoading(false);
 
       Alert.alert(
@@ -155,7 +152,7 @@ export default function SignupScreen({
         [
           {
             text: "Continue",
-            onPress: () => onSignup(result.token),
+            onPress: () => onSignup(result.token, result.user),
           },
         ],
       );

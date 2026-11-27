@@ -636,77 +636,96 @@ class PersistentDatabaseFallback implements IDatabase {
     if (!cleanWhere) {
       return true;
     }
-
-    const conditions = cleanWhere
-      .split(/\s+AND\s+/i)
-      .map((condition) => condition.trim())
-      .filter(Boolean);
-
-    let paramIndex = paramOffset;
-
-    for (const condition of conditions) {
-      const match = condition.match(
-        /^([a-zA-Z0-9_]+)\s*(=|!=|<>|<=|>=|<|>)\s*(.+)$/i,
-      );
-
-      if (!match) {
-        continue;
-      }
-
-      const col = match[1];
-      const op = match[2];
-      const rawValue = match[3]
-        ? match[3].trim()
-        : '';
-
-      let targetValue: any;
-
-      if (rawValue === '?') {
-        targetValue = params[paramIndex++];
-      } else {
-        targetValue =
-          this.parseLiteral(rawValue);
-      }
-
-      const actualValue = row[col];
-
-      if (op === '=') {
-        if (
-          String(actualValue) !==
-          String(targetValue)
-        ) {
-          return false;
+    const splitTopLevel = (expression: string, keyword: 'AND' | 'OR') => {
+      const parts: string[] = [];
+      let depth = 0;
+      let quote = '';
+      let start = 0;
+      for (let i = 0; i < expression.length; i++) {
+        const char = expression[i];
+        if (quote) {
+          if (char === quote) quote = '';
+          continue;
         }
-      } else if (
-        op === '!=' ||
-        op === '<>'
-      ) {
-        if (
-          String(actualValue) ===
-          String(targetValue)
-        ) {
-          return false;
-        }
-      } else if (op === '<') {
-        if (!(actualValue < targetValue)) {
-          return false;
-        }
-      } else if (op === '>') {
-        if (!(actualValue > targetValue)) {
-          return false;
-        }
-      } else if (op === '<=') {
-        if (!(actualValue <= targetValue)) {
-          return false;
-        }
-      } else if (op === '>=') {
-        if (!(actualValue >= targetValue)) {
-          return false;
+        if (char === "'" || char === '"') { quote = char; continue; }
+        if (char === '(') { depth++; continue; }
+        if (char === ')') { depth--; continue; }
+        if (depth === 0 && expression.slice(i, i + keyword.length).toUpperCase() === keyword) {
+          const before = expression[i - 1] ?? ' ';
+          const after = expression[i + keyword.length] ?? ' ';
+          if (/\s/.test(before) && /\s/.test(after)) {
+            parts.push(expression.slice(start, i).trim());
+            i += keyword.length - 1;
+            start = i + 1;
+          }
         }
       }
-    }
+      if (parts.length) parts.push(expression.slice(start).trim());
+      return parts;
+    };
+    const stripOuterParens = (expression: string) => {
+      let value = expression.trim();
+      while (value.startsWith('(') && value.endsWith(')')) {
+        let depth = 0;
+        let quote = '';
+        let closesAtEnd = true;
+        for (let i = 0; i < value.length; i++) {
+          const char = value[i];
+          if (quote) { if (char === quote) quote = ''; continue; }
+          if (char === "'" || char === '"') { quote = char; continue; }
+          if (char === '(') depth++;
+          if (char === ')') {
+            depth--;
+            if (depth === 0 && i !== value.length - 1) { closesAtEnd = false; break; }
+          }
+        }
+        if (!closesAtEnd) break;
+        value = value.slice(1, -1).trim();
+      }
+      return value;
+    };
+    const evaluate = (expression: string, startIndex: number): { value: boolean; nextIndex: number } => {
+      const value = stripOuterParens(expression);
+      const orParts = splitTopLevel(value, 'OR');
+      if (orParts.length > 1) {
+        let nextIndex = startIndex;
+        let matched = false;
+        for (const part of orParts) {
+          const result = evaluate(part, nextIndex);
+          matched = matched || result.value;
+          nextIndex = result.nextIndex;
+        }
+        return { value: matched, nextIndex };
+      }
+      const andParts = splitTopLevel(value, 'AND');
+      if (andParts.length > 1) {
+        let nextIndex = startIndex;
+        let matched = true;
+        for (const part of andParts) {
+          const result = evaluate(part, nextIndex);
+          matched = matched && result.value;
+          nextIndex = result.nextIndex;
+        }
+        return { value: matched, nextIndex };
+      }
 
-    return true;
+      const match = value.match(/^\(?\s*([a-zA-Z0-9_]+)\s*\)?\s*(=|!=|<>|<=|>=|<|>)\s*(\?|NULL|TRUE|FALSE|-?\d+(?:\.\d+)?|'(?:[^']|'')*'|"(?:[^"]|"")*")$/i);
+      if (!match) return { value: false, nextIndex: startIndex };
+      const [, column, operator, rawTarget] = match;
+      const target = rawTarget === '?' ? params[startIndex] : this.parseLiteral(rawTarget);
+      const nextIndex = startIndex + (rawTarget === '?' ? 1 : 0);
+      const actual = row[column];
+      let result = false;
+      if (operator === '=') result = actual != null && target != null && String(actual) === String(target);
+      else if (operator === '!=' || operator === '<>') result = String(actual) !== String(target);
+      else if (operator === '<') result = actual < target;
+      else if (operator === '>') result = actual > target;
+      else if (operator === '<=') result = actual <= target;
+      else if (operator === '>=') result = actual >= target;
+      return { value: result, nextIndex };
+    };
+
+    return evaluate(cleanWhere, paramOffset).value;
   }
 }
 
