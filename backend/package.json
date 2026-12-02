@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "npm run build && node --watch dist/server.js",
-    "build": "tsc",
+    "build": "prisma generate && tsc",
     "start": "node dist/server.js",
     "test": "npm run build && node tests/storage.service.test.cjs && node tests/memoryDeletion.service.test.cjs && node tests/profileImage.service.test.cjs"
   },
@@ -31,6 +31,11 @@
     "@prisma/config": {
       "effect": "3.22.1"
     }
+  },
+  "allowScripts": {
+    "@prisma/engines": true,
+    "bcrypt": true,
+    "prisma": true
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",

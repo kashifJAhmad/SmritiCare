@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { defineConfig, env } from "prisma/config";
+import { defineConfig } from "prisma/config";
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
@@ -7,6 +7,8 @@ export default defineConfig({
     path: "prisma/migrations-postgresql",
   },
   datasource: {
-    url: process.env.DIRECT_URL || env("DATABASE_URL"),
+    // Client generation does not need a live database URL. Database commands
+    // still fail safely until DATABASE_URL or DIRECT_URL is configured.
+    url: process.env.DIRECT_URL || process.env.DATABASE_URL || "",
   },
 });
