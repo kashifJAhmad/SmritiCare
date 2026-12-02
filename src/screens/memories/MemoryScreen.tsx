@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+﻿import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -50,11 +50,11 @@ type Memory = {
 type Props = {
   userId?: string;
   onBack?: () => void;
-  onHome?: () => void;
-  onGames?: () => void;
-  onSchedule?: () => void;
-  onMemory?: () => void;
-  onProfile?: () => void;
+  onHome: () => void;
+  onGames: () => void;
+  onSchedule: () => void;
+  onMemory: () => void;
+  onProfile: () => void;
   onVoiceAssistant?: () => void;
 };
 
@@ -116,11 +116,7 @@ export default function MemoryScreen({
 
   const recording = recorderState.isRecording;
 
-  useEffect(() => {
-    loadMemories();
-  }, [userId]);
-
-  const loadMemories = async () => {
+  const loadMemories = useCallback(async () => {
     try {
       setLoading(true);
       const targetUserId = userId || "patient_local";
@@ -160,7 +156,11 @@ export default function MemoryScreen({
     } finally {
       setLoading(false);
     }
-  };
+  }, [userId]);
+
+  useEffect(() => {
+    void loadMemories();
+  }, [loadMemories]);
 
   const resetForm = () => {
     setTitle("");
@@ -1102,32 +1102,32 @@ export default function MemoryScreen({
           <NavButton
             label="Home"
             icon="home"
-            onPress={onHome || (() => {})}
+            onPress={onHome}
           />
 
           <NavButton
             label="Games"
             icon="extension"
-            onPress={onGames || (() => {})}
+            onPress={onGames}
           />
 
           <NavButton
             label="Schedule"
             icon="alarm"
-            onPress={onSchedule || (() => {})}
+            onPress={onSchedule}
           />
 
           <NavButton
             label="Memory"
             icon="auto-stories"
             active
-            onPress={onMemory || (() => {})}
+            onPress={onMemory}
           />
 
           <NavButton
             label="Profile"
             icon="person"
-            onPress={onProfile || (() => {})}
+            onPress={onProfile}
           />
         </View>
 

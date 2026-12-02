@@ -38,12 +38,18 @@ export default function LoginScreen({
   onLogin,
   onSignup,
   onBack,
-  onCaregiver,
 }: LoginScreenProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false);;
+
+  const handleForgotPassword = () => {
+    Alert.alert(
+      "Password reset unavailable",
+      "Password reset is not set up yet. Please contact your care team for help signing in.",
+    );
+  };
 
   const handleLogin = async () => {
     if (!email.trim()) {
@@ -189,7 +195,7 @@ export default function LoginScreen({
             {/* Forgot Password */}
             <Pressable
               style={styles.forgotButton}
-              onPress={() => { }}
+              onPress={handleForgotPassword}
             >
               <Text style={styles.forgotText}>
                 Forgot Password?

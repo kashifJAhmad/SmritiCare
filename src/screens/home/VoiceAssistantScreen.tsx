@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+﻿import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -179,6 +179,8 @@ export default function VoiceAssistantScreen({
 
   const lastTranscriptRef =
     useRef("");
+  const processTranscriptRef =
+    useRef<(spokenText: string) => void>(() => {});
 
   // =========================================================
   // PULSE ANIMATION
@@ -275,7 +277,7 @@ export default function VoiceAssistantScreen({
 
       if (commandExecutedRef.current) return;
       commandExecutedRef.current = true;
-      processTranscript(spokenText);
+      processTranscriptRef.current(spokenText);
     };
 
     Voice.onSpeechPartialResults = (event) => handleResults(event, false);
@@ -316,7 +318,7 @@ export default function VoiceAssistantScreen({
   // COMMAND EXECUTION
   // =========================================================
 
-  const executeCommand = (
+  const executeCommand = useCallback((
     command: VoiceCommand,
   ) => {
     switch (command) {
@@ -385,13 +387,13 @@ export default function VoiceAssistantScreen({
 
         break;
     }
-  };
+  }, [onFamily, onGame, onMedicine, onProfile, onSchedule]);
 
   // =========================================================
   // PROCESS TRANSCRIPT
   // =========================================================
 
-  const processTranscript = (
+  const processTranscript = useCallback((
     spokenText: string,
   ) => {
     const cleanText =
@@ -427,7 +429,11 @@ export default function VoiceAssistantScreen({
         setAssistantState("idle");
       }
     }, 350);
-  };
+  }, [executeCommand]);
+
+  useEffect(() => {
+    processTranscriptRef.current = processTranscript;
+  }, [processTranscript]);
 
   // =========================================================
   // START LISTENING

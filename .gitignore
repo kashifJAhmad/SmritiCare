@@ -31,14 +31,35 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
+.env.*
+!.env.example
+!**/.env.example
 .env*.local
 
 # typescript
 *.tsbuildinfo
 
-# generated native folders
-/ios
-/android
+# Android native project sources are required by the React Native CLI.
+# Keep per-machine settings and generated build outputs out of Git.
+android/local.properties
+android/app/debug.keystore
+android/**/.gradle/
+android/**/.kotlin/
+android/**/.cxx/
+android/**/.externalNativeBuild/
+android/**/build/
+android/.idea/
+
+# Ignore generated iOS artifacts while keeping native source trackable.
+ios/Pods/
+ios/build/
+ios/*.xcworkspace/xcuserdata/
 
 # Local database backups
 *.sql
+!backend/prisma/migrations-mariadb/**/*.sql
+!backend/prisma/migrations-postgresql/**/*.sql
+
+# Local/editor backup files
+*.bak

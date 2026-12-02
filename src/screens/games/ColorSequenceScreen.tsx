@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   SafeAreaView,
@@ -133,21 +133,16 @@ export default function ColorSequenceScreen({
   }, [status, showHint, attempts, currentLevel.points]);
 
   // Clear all pending playback timeouts on unmount or level change
-  const clearTimeouts = () => {
+  const clearTimeouts = useCallback(() => {
     timeoutsRef.current.forEach((t) => clearTimeout(t));
     timeoutsRef.current = [];
-  };
+  }, []);
 
   useEffect(() => {
     return () => clearTimeouts();
-  }, []);
+  }, [clearTimeouts]);
 
-  // Start watching sequence automatically on level load
-  useEffect(() => {
-    playSequence();
-  }, [currentLevelIndex]);
-
-  const playSequence = () => {
+  const playSequence = useCallback(() => {
     clearTimeouts();
     setUserSequence([]);
     setStatus('WATCH');
@@ -176,7 +171,12 @@ export default function ColorSequenceScreen({
     }, (sequence.length + 1) * stepDelay);
 
     timeoutsRef.current.push(finishTimeout);
-  };
+  }, [clearTimeouts, currentLevel.sequence]);
+
+  // Start watching sequence automatically on level load
+  useEffect(() => {
+    playSequence();
+  }, [currentLevelIndex, playSequence]);
 
   useEffect(() => {
     if (gameFinished) {
@@ -294,7 +294,7 @@ export default function ColorSequenceScreen({
 
             <Pressable
               style={[styles.secondaryButton, { marginTop: 12 }]}
-              onPress={onBack}
+              onPress={onNextGame ?? onBack}
             >
               <MaterialIcons name="arrow-back" size={24} color={COLORS.primary} />
               <Text style={styles.secondaryButtonText}>Back to Games</Text>

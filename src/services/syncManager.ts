@@ -7,7 +7,6 @@ import {
   markSyncItemFailed,
   markSyncItemProcessing,
   getPendingCount,
-  SyncQueueItem,
 } from '../database/repositories/syncQueueRepository';
 import { markGameResultSynced, markCognitiveScoreSynced } from '../database/repositories/gameRepository';
 import { markMemorySynced, upsertServerMemories } from '../database/repositories/memoryRepository';

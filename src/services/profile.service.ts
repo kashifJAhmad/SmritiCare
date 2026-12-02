@@ -239,7 +239,7 @@ export async function updateMyProfile(
     });
 
     return user;
-  } catch (error) {
+  } catch {
     // Save locally and enqueue sync on failure
     await updateProfileLocally(targetUserId, updates);
     syncManager.triggerSync().catch(() => {});

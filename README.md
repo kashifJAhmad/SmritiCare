@@ -1,11 +1,10 @@
 # 🧠 SmritiCare
 
-[![Expo SDK 57](https://img.shields.io/badge/Expo-v57.0.0-blue.svg)](https://docs.expo.dev/versions/v57.0.0/)
 [![React Native](https://img.shields.io/badge/React%20Native-0.86.3-61DAFB.svg)](https://reactnative.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6.svg)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8%2B-3178C6.svg)](https://www.typescriptlang.org/)
 [![Node.js & Express](https://img.shields.io/badge/Backend-Express%205%20%7C%20Node.js-green.svg)](https://expressjs.com/)
 [![Prisma ORM](https://img.shields.io/badge/ORM-Prisma%207-2D3748.svg)](https://www.prisma.io/)
-[![Database](https://img.shields.io/badge/Database-MySQL%20%2F%20MariaDB-4479A1.svg)](https://www.mysql.com/)
+[![Database](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-3FCF8E.svg)](https://supabase.com/database)
 
 **SmritiCare** is a mobile cognitive-care and memory-support platform engineered to support individuals experiencing cognitive decline, dementia, or Alzheimer's disease, alongside their family members and professional caregivers. Built with an **offline-first** architecture, culturally resonant cognitive stimulation games, voice assistance, emergency distress triggers, and synchronized caregiver monitoring, SmritiCare ensures continuous care continuity even in remote and low-connectivity environments.
 
@@ -15,13 +14,13 @@
 
 ```mermaid
 flowchart TD
-    subgraph MobileClient["Mobile Application (Expo SDK 57 / React Native)"]
+    subgraph MobileClient["Mobile Application (React Native CLI 0.86.3)"]
         UI["UI Layer (Patient & Caregiver Screens)"]
         NetMon["Network Monitor (@react-native-community/netinfo)"]
         SyncMgr["Sync Manager"]
         
         subgraph LocalStore["Local Persistence Layer"]
-            SQLite[("Local SQLite Database (expo-sqlite)")]
+            SQLite[("Local SQLite Database (react-native-nitro-sqlite)")]
             AsyncStorage[("AsyncStorage Fallback")]
             SyncQ[("Sync Queue (Pending Mutations)")]
         end
@@ -49,15 +48,15 @@ flowchart TD
     end
 
     subgraph DatabaseLayer["Data Persistence"]
-        PrismaAdapter["Prisma MariaDB Client Adapter"]
-        MySQL[("Cloud MySQL / MariaDB (Aiven / Production)")]
+        PrismaAdapter["Prisma PostgreSQL Client Adapter"]
+        PostgreSQL[("Supabase PostgreSQL")]
     end
 
     SyncMgr -- "REST / JSON (JWT Bearer)" --> AuthMiddleware
     AuthMiddleware --> Controllers
     UploadMulter --> Controllers
     Controllers --> PrismaAdapter
-    PrismaAdapter --> MySQL
+    PrismaAdapter --> PostgreSQL
 ```
 
 ---
@@ -83,7 +82,7 @@ flowchart TD
 - **Progress Analytics**: Longitudinal cognitive charts tracking memory, attention, reaction time, and play frequency.
 
 ### 📴 Offline-First Resilience
-- **Dual-Layer Local Database**: Embedded `expo-sqlite` engine with seamless fallback to `AsyncStorage` when running in virtualized or sandbox environments.
+- **Dual-Layer Local Database**: Embedded `react-native-nitro-sqlite` engine with an `AsyncStorage` fallback when the native SQLite driver is unavailable.
 - **Zero-Drop Offline Mutation Queue**: All games played, tasks created, and profile edits made offline are recorded in a local SQLite `sync_queue`.
 - **Automatic Reconnection Sync**: Network status listener automatically triggers bidirectional sync (`/api/sync/push` and `/api/sync/pull`) when connectivity is restored.
 
@@ -102,7 +101,7 @@ SmritiCare features 10 cognitive stimulation games tailored with familiar cultur
 | **Spot the Difference** | Visual Discrimination & Attention | Find subtle visual differences between two side-by-side scenes under adaptive time limits. | `Available` |
 | **Odd One Out** | Analytical Reasoning & Categorization | Identify the anomalous object from a grid of categorical items. | `Available` |
 | **Color Sequence** | Working Memory & Sequential Processing | Memorize and reproduce expanding color and pattern flash sequences. | `Available` |
-| **Sound Games** | Auditory Discrimination & Processing | Listen to environmental sounds, birds, and instruments using `expo-audio` and pick the matching source. | `Available` |
+| **Sound Games** | Auditory Discrimination & Processing | Listen to environmental sounds, birds, and instruments using `react-native-nitro-sound` and pick the matching source. | `Available` |
 | **What is Missing?** | Short-Term Visual Recall | Observe an array of items, identify which item disappears after a brief flash interval. | `Available` |
 | **Memory Match** | Visuospatial Working Memory | Classic grid-based card flip game matching matching pairs with minimal moves. | `Available` |
 
@@ -131,7 +130,7 @@ sequenceDiagram
     actor Patient as Patient (App)
     actor Caregiver as Caregiver (App / Dashboard)
     participant Backend as Express Backend
-    participant DB as MySQL Database
+    participant DB as Supabase PostgreSQL Database
 
     Note over Caregiver,Backend: 1. Connection Establishment
     Caregiver->>Backend: POST /api/caregiver-connections/create-code
@@ -181,7 +180,7 @@ SmritiCare guarantees that core patient interactions never fail due to network d
 The Express backend exposes RESTful endpoints secured by JSON Web Tokens (`Authorization: Bearer <token>`):
 
 ### Authentication & Profiles (`/api/auth`)
-- `POST /api/auth/register` — Register a new Patient or Caregiver.
+- `POST /api/auth/signup` — Register a new Patient or Caregiver.
 - `POST /api/auth/login` — Authenticate and receive JWT access token.
 - `GET /api/auth/me` — Retrieve authenticated user profile and settings.
 - `PUT /api/auth/profile` — Update medical notes, language, emergency details, and text size.
@@ -226,13 +225,13 @@ The Express backend exposes RESTful endpoints secured by JSON Web Tokens (`Autho
 
 | Layer | Technology | Description |
 | :--- | :--- | :--- |
-| **Mobile Client** | [Expo SDK 57](https://expo.dev/) (React Native 0.86, React 19) | Universal cross-platform mobile framework |
+| **Mobile Client** | [React Native CLI](https://reactnative.dev/) (React Native 0.86.3, React 19) | Native Android application |
 | **Language** | [TypeScript](https://www.typescriptlang.org/) | Type-safe architecture across frontend and backend |
-| **Local Storage** | `expo-sqlite` & `@react-native-async-storage` | Embedded client-side SQL database with AsyncStorage fallback |
-| **Device Hardware** | `expo-audio`, `expo-location`, `expo-speech-recognition`, `expo-notifications` | Native audio playback, GPS telemetry, speech recognition, and local notifications |
+| **Local Storage** | `react-native-nitro-sqlite` & `@react-native-async-storage` | Embedded client-side SQL database with AsyncStorage fallback |
+| **Device Hardware** | `react-native-nitro-sound`, `react-native-geolocation-service`, `@react-native-voice/voice`, `@notifee/react-native` | Native audio playback, GPS telemetry, speech recognition, and local notifications |
 | **Backend Framework**| [Express 5](https://expressjs.com/) on [Node.js](https://nodejs.org/) | REST API server with JWT authentication and middleware routing |
-| **Database & ORM** | [Prisma 7](https://www.prisma.io/) with `@prisma/adapter-mariadb` | Type-safe ORM connecting to Cloud MySQL / MariaDB |
-| **Cloud Hosting** | [Render](https://render.com/) & [Aiven MySQL](https://aiven.io/) | Production API and TLS-encrypted cloud relational database |
+| **Database & ORM** | [Prisma 7](https://www.prisma.io/) with `@prisma/adapter-pg` | Type-safe ORM connecting to Supabase PostgreSQL |
+| **Cloud Hosting** | AWS EC2, Supabase PostgreSQL, and private S3 | API hosting and private media storage; configure HTTPS before production use |
 
 ---
 
@@ -241,7 +240,7 @@ The Express backend exposes RESTful endpoints secured by JSON Web Tokens (`Autho
 ```text
 SmritiCare/
 ├── App.tsx                     # Root application coordinator & screen routing
-├── app.json                    # Expo configuration & hardware permissions
+├── app.json                    # Legacy Expo/EAS metadata; the app currently uses React Native CLI
 ├── package.json                # Mobile application dependencies
 ├── tsconfig.json               # TypeScript configuration
 ├── assets/                     # Application icons, splash screens, and media
@@ -287,10 +286,10 @@ SmritiCare/
 ## 🚀 Getting Started
 
 ### Prerequisites
-- **Node.js** (v18.x or v20.x recommended)
-- **npm** or **yarn**
-- **Expo Go** app on your physical mobile device (Android / iOS) or an active simulator.
-- **MySQL / MariaDB** database instance (local or hosted via Aiven/PlanetScale).
+- **Node.js** (v22.11.0 or newer; see `package.json`)
+- **npm**
+- **Android Studio**, Android SDK, and an Android emulator or USB-debug-enabled device
+- **Supabase** project with a PostgreSQL database.
 
 ---
 
@@ -303,7 +302,7 @@ SmritiCare/
 
 2. Install dependencies:
    ```bash
-   npm install
+   npm ci
    ```
 
 3. Configure Environment Variables:
@@ -311,19 +310,17 @@ SmritiCare/
    ```env
    PORT=5000
    JWT_SECRET=your_jwt_secret_key_here
-   DATABASE_HOST=localhost
-   DATABASE_PORT=3306
-   DATABASE_USER=root
-   DATABASE_PASSWORD=your_mysql_password
-   DATABASE_NAME=smriticare
-   DATABASE_SSL=false
+   DATABASE_URL=postgresql://postgres.<project-ref>:<database-password>@<session-pooler-host>:5432/postgres
+   DIRECT_URL=postgresql://postgres.<project-ref>:<database-password>@<session-pooler-host>:5432/postgres
    ```
 
-4. Run Prisma database migrations & generate client:
+4. Link Prisma to the schema already created in the Supabase project and generate the client:
    ```bash
-   npx prisma db push
+   npx prisma migrate resolve --applied 20261202000100_initial_schema
+   npx prisma migrate deploy
    npx prisma generate
    ```
+   The first command is a one-time baseline step because the initial schema was applied through Supabase. Copy both connection strings from your Supabase project's **Connect** panel. `DATABASE_URL` is used by the backend; `DIRECT_URL` is used by Prisma CLI migrations and may use the same session-pooler URL.
 
 5. Start the backend development server:
    ```bash
@@ -333,29 +330,24 @@ SmritiCare/
 
 ---
 
-### 2. Mobile App Setup
+### 2. Android App Setup
 
 1. From the project root, install mobile dependencies:
    ```bash
-   npm install
+   npm ci
    ```
 
-2. Configure the API endpoint:
-   Create or verify `.env` in the root folder:
-   ```env
-   EXPO_PUBLIC_API_BASE_URL=http://<YOUR_LOCAL_IP_OR_HOST>:5000
-   ```
-   *(Note: For testing on physical devices with Expo Go, use your computer's local network IP address rather than `localhost`).*
-
-3. Start the Expo development server:
+2. Start the Metro development server:
    ```bash
-   npx expo start
+   npm start
    ```
 
-4. Open the project:
-   - Scan the terminal QR code with the **Expo Go** app (Android) or Camera app (iOS).
-   - Press `a` to run on an Android emulator or `i` for iOS simulator.
-   - Press `w` to run on web.
+3. In a second terminal, launch on an Android emulator or connected device:
+   ```bash
+   npm run android
+   ```
+
+The development API URL is `http://10.0.2.2:5000` for the Android emulator. A physical Android device needs the computer's LAN IP in `src/constants/api.ts`. This repository currently has no Expo Go or web target. iOS requires a macOS build environment and an iOS native project.
 
 ---
 
@@ -368,7 +360,7 @@ SmritiCare/
 | **Caregiver Code Pairing** | ✅ `Completed` | Secure 6-character connection code exchange |
 | **Caregiver Alerts & Task Delegation** | ✅ `Completed` | Remote task creation, status updates, and alert triggers |
 | **Offline SQLite Persistence & Sync Queue** | ✅ `Completed` | Queueing offline mutations with automatic delta push/pull |
-| **Voice Assistant Navigation** | ✅ `Completed` | Voice command parsing via `expo-speech-recognition` |
+| **Voice Assistant Navigation** | ✅ `Completed` | Voice command parsing via `@react-native-voice/voice` |
 | **Emergency Help & Speed Dial** | ✅ `Completed` | SOS dispatcher and family contact dialer |
 | **GPS Location Telemetry** | ✅ `Completed` | Patient coordinate publishing and caregiver map tracking |
 | **Geofencing Safe Zones** | ⏳ `In Development` | Configurable geofencing perimeter alerts for caregivers |

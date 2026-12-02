@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Alert,
   Pressable,
@@ -15,14 +15,15 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import QuickAssist from '../../components/QuickAssist';
 
 type HomeScreenProps = {
+  onHome: () => void;
   onLogout: () => void;
   onMedicalHelp: () => void;
   onSchedule: () => void;
   onCallFamily: () => void;
   onCognitiveScore: () => void;
-  onProfile?: () => void;
-  onGames?: () => void;
-  onMemory?: () => void;
+  onProfile: () => void;
+  onGames: () => void;
+  onMemory: () => void;
   onVoiceAssistant?: () => void;
 };
 
@@ -182,6 +183,7 @@ const COLORS = {
 };
 
 export default function HomeScreen({
+  onHome,
   onLogout,
   onMedicalHelp,
   onSchedule,
@@ -196,9 +198,6 @@ export default function HomeScreen({
 
   const isMobile = width < 768;
   const isTablet = width >= 768 && width < 1100;
-
-  const [showQuickAssist, setShowQuickAssist] =
-    useState(false);
 
   const handleLogout = () => {
     if (isMobile) {
@@ -368,14 +367,14 @@ export default function HomeScreen({
                 title="Games"
                 description="Fun activities to keep your mind active."
                 icon="sports-esports"
-                onPress={onGames || (() => {})}
+                onPress={onGames}
               />
 
               <FeatureCard
                 title="Memories"
                 description="Save and revisit your special moments."
                 icon="favorite"
-                onPress={onMemory || (() => {})}
+                onPress={onMemory}
               />
             </View>
           </View>
@@ -406,7 +405,10 @@ export default function HomeScreen({
                 if (onVoiceAssistant) {
                   onVoiceAssistant();
                 } else {
-                  setShowQuickAssist(true);
+                  Alert.alert(
+                    'Voice Assistant unavailable',
+                    'Voice Assistant is not available right now.',
+                  );
                 }
               }}
               style={({ pressed }) => [
@@ -451,13 +453,13 @@ export default function HomeScreen({
             label="Home"
             icon="⌂"
             active
-            onPress={() => {}}
+            onPress={onHome}
           />
 
           <NavButton
             label="Games"
             icon="🎮"
-            onPress={onGames || (() => {})}
+            onPress={onGames}
           />
 
           <NavButton
@@ -469,13 +471,13 @@ export default function HomeScreen({
           <NavButton
             label="Memories"
             icon="💚"
-            onPress={onMemory || (() => {})}
+            onPress={onMemory}
           />
 
           <NavButton
             label="Profile"
             icon="👤"
-            onPress={onProfile || (() => {})}
+            onPress={onProfile}
           />
         </View>
 

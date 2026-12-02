@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Image,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -247,7 +246,7 @@ export default function TraditionalDressScreen({
 
             <Pressable
               style={[styles.secondaryButton, { marginTop: 12 }]}
-              onPress={onBack}
+              onPress={onNextGame ?? onBack}
             >
               <MaterialIcons name="arrow-back" size={24} color={COLORS.primary} />
               <Text style={styles.secondaryButtonText}>Back to Games</Text>

@@ -174,7 +174,6 @@ export default function ProfileScreen({
   onHome,
   onGames,
   onSchedule,
-  onMemory,
   onLogout,
 }: ProfileScreenProps) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -220,6 +219,15 @@ export default function ProfileScreen({
 
   const locationSubscriptionRef =
     useRef<Location.LocationSubscription | null>(null);
+
+  const confirmLogout = () => {
+    if (!onLogout) return;
+
+    Alert.alert("Sign out", "Are you sure you want to sign out?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Sign out", style: "destructive", onPress: onLogout },
+    ]);
+  };
 
   const gpsStartingRef = useRef(false);
 
@@ -1321,6 +1329,21 @@ export default function ProfileScreen({
               color={COLORS.primary}
             />
           </Pressable>
+
+          {onLogout ? (
+            <Pressable
+              onPress={confirmLogout}
+              style={styles.iconButton}
+              accessibilityRole="button"
+              accessibilityLabel="Sign out"
+            >
+              <MaterialIcons
+                name="exit-to-app"
+                size={24}
+                color={COLORS.onSurface}
+              />
+            </Pressable>
+          ) : null}
         </View>
 
         {/* Profile hero */}

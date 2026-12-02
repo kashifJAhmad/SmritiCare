@@ -64,6 +64,7 @@ type CaregiverDashboardScreenProps = {
   onCognitiveProgress?: () => void;
   onAIAdaptation?: () => void;
   onRoutine?: () => void;
+  onNotes?: () => void;
   onLogout?: () => void;
 };
 
@@ -245,6 +246,7 @@ export default function CaregiverDashboardScreen({
   onCognitiveProgress,
   onAIAdaptation,
   onRoutine,
+  onNotes,
   onLogout,
 }: CaregiverDashboardScreenProps) {
   const insets = useSafeAreaInsets();
@@ -826,6 +828,13 @@ export default function CaregiverDashboardScreen({
             title="Daily Routine & Hydration"
             description="Review routine and hydration information."
             onPress={onRoutine}
+          />
+
+          <CareToolCard
+            icon="notes"
+            title="Care Notes"
+            description="Review observations and day-to-day updates."
+            onPress={onNotes}
           />
         </View>
 

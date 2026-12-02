@@ -134,7 +134,6 @@ const getInitials = (name: string) => {
 };
 
 export default function PatientDashboardScreen({
-  onBack,
   onHome,
   onGames,
   onSchedule,

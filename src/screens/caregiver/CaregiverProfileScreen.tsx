@@ -1907,7 +1907,6 @@ export default function CaregiverProfileScreen({
               <InputField
                 label="Email"
                 value={profile.email}
-                onChangeText={() => {}}
                 placeholder="Email"
                 editable={false}
               />
@@ -2511,7 +2510,7 @@ function InputField({
 }: {
   label: string;
   value: string;
-  onChangeText: (value: string) => void;
+  onChangeText?: (value: string) => void;
   placeholder: string;
   editable?: boolean;
   secureTextEntry?: boolean;

@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import path from "path";
 
+import { prisma } from "./config/database";
 import authRoutes from "./routes/auth.routes";
 import caregiverConnectionRoutes from "./routes/caregiverConnection.routes";
 import taskRoutes from "./routes/task.routes";
@@ -32,6 +33,19 @@ app.get("/api/health", (_req, res) => {
     success: true,
     message: "SmritiCare backend is running",
   });
+});
+
+app.get("/api/health/ready", async (_req, res) => {
+  try {
+    await prisma.$queryRawUnsafe("SELECT 1");
+    return res.status(200).json({ success: true, status: "ready" });
+  } catch {
+    return res.status(503).json({
+      success: false,
+      status: "not_ready",
+      message: "Database is unavailable.",
+    });
+  }
 });
 
 app.use("/api/auth", authRoutes);

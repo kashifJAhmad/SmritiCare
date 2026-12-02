@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+﻿import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -438,7 +438,7 @@ export default function ScheduleScreen({
   // ==========================================================
   // SYNC LOCAL NOTIFICATIONS
   // ==========================================================
-  const syncLocalNotifications = async (
+  const syncLocalNotifications = useCallback(async (
     apiTasks: ApiTask[],
   ) => {
     if (
@@ -513,13 +513,13 @@ export default function ScheduleScreen({
         notificationError,
       );
     }
-  };
+  }, []);
 
   // ==========================================================
   // LOAD TASKS
   // ==========================================================
 
-  const loadTasks = async () => {
+  const loadTasks = useCallback(async () => {
     try {
       setLoading(true);
       const targetUserId = userId || 'patient_local';
@@ -591,11 +591,11 @@ export default function ScheduleScreen({
     } finally {
       setLoading(false);
     }
-  };
+  }, [syncLocalNotifications, userId]);
 
   useEffect(() => {
-    loadTasks();
-  }, [userId]);
+    void loadTasks();
+  }, [loadTasks]);
 
   // ==========================================================
   // RENEW REPEATING TASKS AFTER MIDNIGHT
@@ -649,7 +649,7 @@ export default function ScheduleScreen({
         );
       }
     };
-  }, []);
+  }, [loadTasks]);
 
   // ==========================================================
   // RESET FORM

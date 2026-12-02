@@ -59,6 +59,8 @@ import CaregiverDashboardScreen from "./src/screens/caregiver/CaregiverDashboard
 import CaregiverProfileScreen from "./src/screens/caregiver/CaregiverProfileScreen";
 import CaregiverAlertsScreen from "./src/screens/caregiver/CaregiverAlertsScreen";
 import CaregiverRemindersScreen from "./src/screens/caregiver/CaregiverRemindersScreen";
+import CognitiveProgressScreen from "./src/screens/caregiver/CognitiveProgressScreen";
+import CaregiverNotesScreen from "./src/screens/caregiver/CaregiverNotesScreen";
 
 // ============================================================
 // SERVICES
@@ -170,6 +172,8 @@ type Screen =
   | "caregiver-profile"
   | "caregiver-alerts"
   | "caregiver-reminders"
+  | "caregiver-cognitive-progress"
+  | "caregiver-notes"
 
   // ----------------------------------------------------------
   // Game screens
@@ -206,6 +210,8 @@ function AppContent() {
 
   useEffect(() => {
     initializeApp();
+    // Authentication/session restoration is intentionally a one-time mount task.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function initializeApp() {
@@ -720,6 +726,18 @@ function AppContent() {
         onProfile={() => {
           setScreen("caregiver-profile");
         }}
+        onCognitiveProgress={() => {
+          setScreen("caregiver-cognitive-progress");
+        }}
+        onAIAdaptation={() => {
+          setScreen("caregiver-cognitive-progress");
+        }}
+        onRoutine={() => {
+          setScreen("caregiver-reminders");
+        }}
+        onNotes={() => {
+          setScreen("caregiver-notes");
+        }}
         onLogout={handleLogout}
       />
     );
@@ -745,6 +763,67 @@ function AppContent() {
           setScreen("caregiver-alerts");
         }}
         onProfile={() => {
+          setScreen("caregiver-profile");
+        }}
+      />
+    );
+  }
+
+  // ============================================================
+  // CAREGIVER COGNITIVE PROGRESS
+  // ============================================================
+
+  if (screen === "caregiver-cognitive-progress") {
+    return (
+      <CognitiveProgressScreen
+        onBack={() => {
+          setScreen("caregiver-dashboard");
+        }}
+        onHome={() => {
+          setScreen("caregiver-dashboard");
+        }}
+        onGames={() => {
+          setScreen("caregiver-dashboard");
+        }}
+        onSchedule={() => {
+          setScreen("caregiver-reminders");
+        }}
+        onMemory={() => {
+          setScreen("caregiver-cognitive-progress");
+        }}
+        onProfile={() => {
+          setScreen("caregiver-profile");
+        }}
+      />
+    );
+  }
+
+  // ============================================================
+  // CAREGIVER NOTES
+  // ============================================================
+
+  if (screen === "caregiver-notes") {
+    return (
+      <CaregiverNotesScreen
+        onBack={() => {
+          setScreen("caregiver-dashboard");
+        }}
+        onHome={() => {
+          setScreen("caregiver-dashboard");
+        }}
+        onGames={() => {
+          setScreen("caregiver-dashboard");
+        }}
+        onSchedule={() => {
+          setScreen("caregiver-reminders");
+        }}
+        onMemory={() => {
+          setScreen("caregiver-notes");
+        }}
+        onProfile={() => {
+          setScreen("caregiver-profile");
+        }}
+        onPatientInfo={() => {
           setScreen("caregiver-profile");
         }}
       />
@@ -811,6 +890,9 @@ function AppContent() {
   if (screen === "home") {
     return (
       <HomeScreen
+        onHome={() => {
+          setScreen("home");
+        }}
         onProfile={() => {
           setScreen("profile");
         }}
@@ -1168,6 +1250,9 @@ function AppContent() {
         }}
         onSchedule={() => {
           setScreen("schedule");
+        }}
+        onMemory={() => {
+          setScreen("memory");
         }}
         onProfile={() => {
           setScreen("profile");
