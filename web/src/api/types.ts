@@ -1,0 +1,138 @@
+export type UserRole = "PATIENT" | "CAREGIVER";
+
+export interface UserProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  age: number | null;
+  phone: string | null;
+  dateOfBirth: string | null;
+  gender: string | null;
+  address: string | null;
+  city: string | null;
+  bloodGroup: string | null;
+  medicalNotes: string | null;
+  profileImageUrl: string | null;
+  language: string;
+  caregiverName: string | null;
+  caregiverAccess: boolean;
+  gpsSharing: boolean;
+  textSize: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type UpdateProfileInput = Partial<
+  Pick<
+    UserProfile,
+    | "fullName"
+    | "age"
+    | "phone"
+    | "dateOfBirth"
+    | "gender"
+    | "address"
+    | "city"
+    | "bloodGroup"
+    | "medicalNotes"
+    | "profileImageUrl"
+    | "language"
+    | "caregiverName"
+    | "caregiverAccess"
+    | "gpsSharing"
+    | "textSize"
+  >
+>;
+
+export interface AuthResponse {
+  token: string;
+  user: UserProfile;
+}
+
+export type RepeatType = "NONE" | "DAILY" | "WEEKLY" | "MONTHLY";
+
+export interface TaskItem {
+  id: string;
+  userId: string;
+  title: string;
+  description: string | null;
+  category: string | null;
+  scheduledAt: string;
+  completed: boolean;
+  reminderEnabled: boolean;
+  repeatType: RepeatType;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TaskInput {
+  title: string;
+  description?: string;
+  category?: string;
+  scheduledAt: string;
+  reminderEnabled: boolean;
+  repeatType: RepeatType;
+}
+
+export interface MemoryItem {
+  id: string;
+  userId: string;
+  title: string;
+  description: string | null;
+  category: string | null;
+  type: string;
+  imageUrl: string | null;
+  audioUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemoryInput {
+  title: string;
+  description: string;
+  category?: string;
+}
+
+export type AlertStatus = "ACTIVE" | "ACKNOWLEDGED" | "RESOLVED";
+
+export interface AlertItem {
+  id: string;
+  patientId: string;
+  caregiverId: string;
+  category: string;
+  typeLabel: string;
+  title: string;
+  description: string;
+  badge: string;
+  status: AlertStatus;
+  sourceType: string;
+  sourceId: string | null;
+  createdAt: string;
+  acknowledgedAt: string | null;
+  resolvedAt: string | null;
+}
+
+export interface EmergencyContact {
+  id: string;
+  name: string;
+  relationship: string;
+  phone: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CaregiverConnection {
+  id: string;
+  caregiverId: string;
+  patientId: string;
+  patient?: UserProfile;
+  caregiver?: UserProfile;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApiEnvelope<T> {
+  success: boolean;
+  message?: string;
+  data?: T;
+}
