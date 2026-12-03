@@ -82,7 +82,7 @@ async function request<T>(path: string, token?: string, init: RequestInit = {}):
 
   const body = await response.json().catch(() => null) as ({ message?: string } & Record<string, unknown>) | null;
   if (!response.ok) {
-    throw new ApiError(body?.message || `The API request failed (${response.status}).`, response.status, "HTTP");
+    throw new ApiError(body?.message || (typeof body?.error === "string" ? body.error : null) || `The API request failed (${response.status}).`, response.status, "HTTP");
   }
 
   if (body === null) {
@@ -96,12 +96,20 @@ const jsonBody = (body: unknown): string => JSON.stringify(body);
 const itemPath = (base: string, id: string): string => `${base}/${encodeURIComponent(id)}`;
 
 export const api = {
+  assetUrl: (value: string) => {
+    const url = new URL(value, getApiOrigin());
+    if (import.meta.env.PROD && url.protocol !== "https:") {
+      throw new ApiError("Production profile images must use HTTPS.", 0, "CONFIG");
+    }
+    return url.toString();
+  },
+
   health: () => request<{ success: boolean; message: string }>("/api/health"),
 
   login: (input: { email: string; password: string; role: UserRole }) =>
     request<AuthResponse>("/api/auth/login", undefined, { method: "POST", body: jsonBody(input) }),
 
-  signup: (input: { fullName: string; email: string; password: string; role: UserRole; language: string }) =>
+  signup: (input: { fullName: string; email: string; password: string; role: UserRole; age?: number; language?: string }) =>
     request<AuthResponse>("/api/auth/signup", undefined, { method: "POST", body: jsonBody(input) }),
 
   me: (token: string) => request<{ success: boolean; user: UserProfile }>("/api/auth/me", token),
@@ -172,6 +180,45 @@ export const api = {
     return request<{ success: boolean; memory: MemoryItem }>("/api/memories/upload", token, { method: "POST", body: form });
   },
 
+  uploadProfileImage: async (token: string, file: File, expectedUserId: string): Promise<string> => {
+    const form = new FormData();
+    form.set("image", file);
+
+    let response: Response;
+    try {
+      response = await fetch(`${getApiOrigin()}/api/auth/profile-image`, {
+        method: "POST",
+        headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+        body: form,
+      });
+    } catch {
+      throw new ApiError("Could not reach the SmritiCare API. Check that the backend is running and its HTTPS address is configured.", 0, "NETWORK");
+    }
+
+    const body = await response.json().catch(() => null) as {
+      success?: boolean;
+      code?: string;
+      message?: string;
+      error?: unknown;
+      data?: { profileImageUrl?: unknown };
+      user?: { profileImageUrl?: unknown };
+    } | null;
+
+    if (!response.ok || !body?.success) {
+      if (response.status === 500 && body?.code === "PROFILE_IMAGE_SAVED_SIGNING_FAILED") {
+        const refreshed = await api.me(token);
+        const url = refreshed.user.profileImageUrl;
+        if (refreshed.user.id === expectedUserId && isUsableImageUrl(url)) return url;
+        throw new ApiError("Profile photo was saved, but its display link could not be refreshed. Reopen your profile before trying again.", response.status, "HTTP");
+      }
+      throw new ApiError(body?.message || (typeof body?.error === "string" ? body.error : null) || `The API request failed (${response.status}).`, response.status, "HTTP");
+    }
+
+    const url = body.data?.profileImageUrl ?? body.user?.profileImageUrl;
+    if (!isUsableImageUrl(url)) throw new ApiError("Profile image URL was not returned by the server.", response.status, "HTTP");
+    return url;
+  },
+
   alerts: (token: string) => request<{ success: boolean; alerts: AlertItem[] }>("/api/alerts", token),
 
   acknowledgeAlert: (token: string, alertId: string) =>
@@ -197,3 +244,14 @@ export const api = {
   connectCaregiver: (token: string, code: string) =>
     request<{ success: boolean; connection: CaregiverConnection }>("/api/caregiver-connections/connect", token, { method: "POST", body: jsonBody({ code }) }),
 };
+
+function isUsableImageUrl(value: unknown): value is string {
+  if (typeof value !== "string" || !value.trim()) return false;
+  if (value.startsWith("/uploads/") && !value.includes("\\")) return true;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && !!url.hostname && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}

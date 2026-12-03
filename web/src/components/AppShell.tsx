@@ -4,7 +4,9 @@ import {
   Bell,
   BookHeart,
   Brain,
+  CalendarDays,
   HeartHandshake,
+  Home,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -24,13 +26,20 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { to: "/app", label: "Overview", icon: LayoutDashboard },
+  { to: "/app", label: "Home", icon: LayoutDashboard },
   { to: "/app/profile", label: "Patient profile", icon: UserRound },
   { to: "/app/memories", label: "Memories", icon: BookHeart },
   { to: "/app/reminders", label: "Reminders & alerts", icon: Bell },
   { to: "/app/caregiver", label: "Care network", icon: UsersRound },
   { to: "/app/assistant", label: "AI assistance", icon: Brain },
   { to: "/app/settings", label: "Settings", icon: Settings2 },
+];
+
+const mobileNavItems: NavItem[] = [
+  { to: "/app", label: "Home", icon: Home },
+  { to: "/app/reminders", label: "Schedule", icon: CalendarDays },
+  { to: "/app/memories", label: "Memory", icon: BookHeart },
+  { to: "/app/profile", label: "Profile", icon: UserRound },
 ];
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
@@ -53,6 +62,28 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+function MobileBottomNavigation({ onMore, expanded }: { onMore: () => void; expanded: boolean }) {
+  return (
+    <nav aria-label="Primary navigation" className="mobile-tab-bar">
+      {mobileNavItems.map(({ to, label, icon: Icon }) => (
+        <NavLink
+          end={to === "/app"}
+          key={to}
+          to={to}
+          className={({ isActive }) => `mobile-tab-link${isActive ? " mobile-tab-link-active" : ""}`}
+        >
+          <Icon aria-hidden="true" />
+          <span>{label}</span>
+        </NavLink>
+      ))}
+      <button type="button" className={`mobile-tab-link${expanded ? " mobile-tab-link-active" : ""}`} onClick={onMore} aria-expanded={expanded} aria-label="More pages">
+        {expanded ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+        <span>More</span>
+      </button>
+    </nav>
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, signOut } = useAuth();
@@ -63,13 +94,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="app-frame">
       <header className="app-topbar">
-        <button className="icon-button mobile-menu-button" type="button" aria-label={menuOpen ? "Close navigation" : "Open navigation"} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
-          {menuOpen ? <X /> : <Menu />}
-        </button>
         <Brand compact />
         <div className="topbar-right">
           <span className="topbar-greeting">Good to see you, {firstName}</span>
-          <div className="avatar" aria-label={`Signed in as ${user?.fullName || "SmritiCare user"}`}>{initials}</div>
+          <NavLink to="/app/profile" className="avatar" aria-label={`Open profile for ${user?.fullName || "SmritiCare user"}`}>{initials}</NavLink>
           <button className="icon-button signout-button" type="button" onClick={signOut} aria-label="Sign out" title="Sign out">
             <LogOut aria-hidden="true" />
           </button>
@@ -92,8 +120,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {menuOpen ? (
           <>
             <button className="mobile-nav-backdrop" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />
-            <aside className="mobile-nav-panel">
-              <div className="mobile-nav-heading"><span>YOUR SPACE</span><button className="icon-button" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X /></button></div>
+            <aside className="mobile-nav-panel" aria-label="More SmritiCare pages">
+              <div className="mobile-nav-heading"><span>MORE OF YOUR SPACE</span><button className="icon-button" type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X /></button></div>
               <Navigation onNavigate={() => setMenuOpen(false)} />
               <button className="mobile-signout" type="button" onClick={signOut}><LogOut className="h-4 w-4" /> Sign out</button>
             </aside>
@@ -104,6 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+      <MobileBottomNavigation onMore={() => setMenuOpen((open) => !open)} expanded={menuOpen} />
     </div>
   );
 }

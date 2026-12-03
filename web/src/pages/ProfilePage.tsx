@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
-import { Save, UserRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
+import { ImagePlus, Save, Trash2, UserRound } from "lucide-react";
+import { api } from "../api/client";
 import type { UpdateProfileInput } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
 import { PageHeading } from "../components/PageHeading";
@@ -21,14 +22,20 @@ interface ProfileForm {
 const emptyForm: ProfileForm = { fullName: "", age: "", dateOfBirth: "", gender: "", phone: "", address: "", city: "", bloodGroup: "", medicalNotes: "" };
 
 export function ProfilePage() {
-  const { user, updateProfile } = useAuth();
+  const { user, token, setProfileImageUrl, updateProfile } = useAuth();
   const [form, setForm] = useState<ProfileForm>(emptyForm);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(user?.profileImageUrl ?? null);
+  const initializedUserId = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoMessage, setPhotoMessage] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || initializedUserId.current === user.id) return;
+    initializedUserId.current = user.id;
     setForm({
       fullName: user.fullName || "",
       age: user.age === null ? "" : String(user.age),
@@ -40,10 +47,59 @@ export function ProfilePage() {
       bloodGroup: user.bloodGroup || "",
       medicalNotes: user.medicalNotes || "",
     });
+    setPhotoUrl(user.profileImageUrl);
   }, [user]);
 
   function update<K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  async function uploadPhoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    setPhotoError(null);
+    setPhotoMessage(null);
+
+    if (!token || !user) {
+      setPhotoError("Please sign in again before changing your profile photo.");
+      return;
+    }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setPhotoError("Choose a JPG, PNG, or WEBP image.");
+      return;
+    }
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      setPhotoError("Profile images must be no larger than 5 MB.");
+      return;
+    }
+
+    setPhotoBusy(true);
+    try {
+      const imageUrl = await api.uploadProfileImage(token, file, user.id);
+      setPhotoUrl(imageUrl);
+      setProfileImageUrl(imageUrl);
+      setPhotoMessage("Your profile photo has been updated.");
+    } catch (reason) {
+      setPhotoError(reason instanceof Error ? reason.message : "Unable to upload your profile photo.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function removePhoto() {
+    setPhotoBusy(true);
+    setPhotoError(null);
+    setPhotoMessage(null);
+    try {
+      await updateProfile({ profileImageUrl: null });
+      setPhotoUrl(null);
+      setPhotoMessage("Your profile photo has been removed.");
+    } catch (reason) {
+      setPhotoError(reason instanceof Error ? reason.message : "Unable to remove your profile photo.");
+    } finally {
+      setPhotoBusy(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -81,6 +137,23 @@ export function ProfilePage() {
   return (
     <div className="page-stack">
       <PageHeading eyebrow="YOUR DETAILS" title={user?.role === "PATIENT" ? "Patient profile" : "Your profile"} description="Keep the personal details in your care profile current." />
+      <section className="panel profile-photo-section" aria-labelledby="profile-photo-heading">
+        <div className="profile-photo-avatar">
+          {photoUrl ? <img src={api.assetUrl(photoUrl)} alt={`${user?.fullName || "SmritiCare user's"} profile`} /> : <UserRound aria-hidden="true" />}
+        </div>
+        <div className="profile-photo-content">
+          <div><span className="section-kicker">YOUR PHOTO</span><h2 id="profile-photo-heading">Profile photo</h2><p>Use a JPG, PNG, or WEBP image up to 5 MB.</p></div>
+          <div className="profile-photo-actions">
+            <label className={`button button-outline profile-photo-picker${photoBusy ? " profile-photo-picker-disabled" : ""}`} htmlFor="profile-photo-file">
+              <ImagePlus aria-hidden="true" />{photoBusy ? "Uploading…" : "Change photo"}
+              <input id="profile-photo-file" className="profile-photo-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadPhoto} disabled={photoBusy} />
+            </label>
+            {photoUrl ? <button className="button button-text profile-photo-remove" type="button" onClick={removePhoto} disabled={photoBusy}><Trash2 aria-hidden="true" />Remove photo</button> : null}
+          </div>
+          {photoError ? <div className="form-error" role="alert">{photoError}</div> : null}
+          {photoMessage ? <InlineNotice tone="success">{photoMessage}</InlineNotice> : null}
+        </div>
+      </section>
       <form className="panel form-panel" onSubmit={submit}>
         <div className="form-panel-heading"><span className="form-panel-icon"><UserRound aria-hidden="true" /></span><div><h2>Personal information</h2><p>These details are saved to your SmritiCare account.</p></div></div>
         <div className="form-grid">

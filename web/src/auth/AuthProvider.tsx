@@ -16,8 +16,9 @@ interface AuthContextValue {
   ready: boolean;
   sessionError: string | null;
   login: (input: { email: string; password: string; role: UserRole }) => Promise<void>;
-  register: (input: { fullName: string; email: string; password: string; role: UserRole; language: string }) => Promise<void>;
+  register: (input: { fullName: string; email: string; password: string; role: UserRole; age?: number; language?: string }) => Promise<void>;
   updateProfile: (input: UpdateProfileInput) => Promise<UserProfile>;
+  setProfileImageUrl: (profileImageUrl: string | null) => void;
   refreshProfile: () => Promise<UserProfile>;
   signOut: () => void;
 }
@@ -65,6 +66,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result.user;
   }, [saveSession, session]);
 
+  const setProfileImageUrl = useCallback((profileImageUrl: string | null) => {
+    if (!session) return;
+    saveSession({ token: session.token, user: { ...session.user, profileImageUrl } });
+  }, [saveSession, session]);
+
   useEffect(() => {
     if (!session?.token) {
       setReady(true);
@@ -99,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setReady(true);
   }, [saveSession]);
 
-  const register = useCallback(async (input: { fullName: string; email: string; password: string; role: UserRole; language: string }) => {
+  const register = useCallback(async (input: { fullName: string; email: string; password: string; role: UserRole; age?: number; language?: string }) => {
     const result = await api.signup(input);
     saveSession({ token: result.token, user: result.user });
     setReady(true);
@@ -120,9 +126,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login,
     register,
     updateProfile,
+    setProfileImageUrl,
     refreshProfile,
     signOut,
-  }), [session, ready, sessionError, login, register, updateProfile, refreshProfile, signOut]);
+  }), [session, ready, sessionError, login, register, updateProfile, setProfileImageUrl, refreshProfile, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

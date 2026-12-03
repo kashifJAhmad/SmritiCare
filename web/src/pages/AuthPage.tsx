@@ -1,95 +1,170 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { ArrowLeft, ArrowRight, HeartHandshake, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Cake, Eye, EyeOff, Languages, LockKeyhole, LogIn, Mail, ShieldCheck, UserRound, UserRoundPlus } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import type { UserRole } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
-import { Brand } from "../components/Brand";
 
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const isRegister = mode === "register";
   const { login, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const role: UserRole = new URLSearchParams(location.search).get("role") === "CAREGIVER" ? "CAREGIVER" : "PATIENT";
+  const roleName = role === "PATIENT" ? "patient" : "caregiver";
+  const roleTitle = role === "PATIENT" ? "Patient" : "Caregiver";
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [age, setAge] = useState("");
+  const [language, setLanguage] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [role, setRole] = useState<UserRole>("PATIENT");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [forgotNotice, setForgotNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setForgotNotice(null);
 
-    if (isRegister && password !== confirmPassword) {
-      setError("Your passwords do not match.");
+    if (isRegister && !fullName.trim()) {
+      setError("Please enter your full name.");
       return;
+    }
+    if (!email.trim()) {
+      setError(isRegister ? "Please enter your email address." : "Please enter your email.");
+      return;
+    }
+    if (!password) {
+      setError(isRegister ? "Please enter a password." : "Please enter your password.");
+      return;
+    }
+    if (isRegister && password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+    if (isRegister && password !== confirmPassword) {
+      setError("Please make sure both passwords are the same.");
+      return;
+    }
+
+    let numericAge: number | undefined;
+    if (isRegister && role === "PATIENT" && age.trim()) {
+      numericAge = Number(age.trim());
+      if (!Number.isInteger(numericAge) || numericAge < 1 || numericAge > 120) {
+        setError("Please enter a valid age between 1 and 120.");
+        return;
+      }
     }
 
     setBusy(true);
     try {
       if (isRegister) {
-        await register({ fullName: fullName.trim(), email: email.trim(), password, role, language: "English" });
+        await register({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          password,
+          role,
+          age: numericAge,
+          language: role === "PATIENT" ? language.trim() || undefined : undefined,
+        });
       } else {
-        await login({ email: email.trim(), password, role });
+        await login({ email: email.trim().toLowerCase(), password, role });
       }
       const from = (location.state as { from?: string } | null)?.from;
       navigate(from?.startsWith("/app") ? from : "/app", { replace: true });
     } catch (reason) {
-      setError(reason instanceof ApiError ? reason.message : reason instanceof Error ? reason.message : "We could not complete your request. Please try again.");
+      setError(reason instanceof ApiError ? reason.message : reason instanceof Error ? reason.message : "Unable to complete your request. Please try again.");
     } finally {
       setBusy(false);
     }
   }
 
+  const authKind = `${isRegister ? "signup" : "login"} ${roleName}`;
+  const switchHref = `/${isRegister ? "login" : "register"}?role=${role}`;
+
   return (
-    <main className="auth-page">
-      <div className="auth-brand-row"><Brand /><Link to="/" className="back-link"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back home</Link></div>
-      <div className="auth-layout">
-        <section className="auth-aside">
-          <div className="auth-aside-mark"><HeartHandshake aria-hidden="true" /></div>
-          <span className="section-kicker">A calm space for care</span>
-          <h1>{isRegister ? "Begin with a little support." : "Welcome back to your care space."}</h1>
-          <p>{isRegister ? "Create an account for yourself or someone you care for. You can connect with a caregiver after signing in." : "Sign in to see your memories, reminders, and the people in your care network."}</p>
-          <div className="auth-assurance"><ShieldCheck aria-hidden="true" /><span>Your account is protected by SmritiCare sign-in.</span></div>
-          <div className="auth-aside-decoration" aria-hidden="true"><span /><span /><span /></div>
-        </section>
+    <main className={`auth-page native-auth-screen${role === "PATIENT" && !isRegister ? " native-auth-patient-login" : ""}${role === "CAREGIVER" && !isRegister ? " native-auth-caregiver-login" : ""}${role === "CAREGIVER" && isRegister ? " native-auth-caregiver-signup" : ""}`}>
+      <div className="native-auth-container">
+        <header className="native-auth-header">
+          <Link to="/" className="native-auth-back"><ArrowLeft aria-hidden="true" /><span>Back</span></Link>
+          <span>{roleTitle} Sign {isRegister ? "Up" : "In"}</span>
+          <span className="native-auth-header-spacer" aria-hidden="true" />
+        </header>
 
-        <section className="auth-card">
-          <div className="auth-card-heading"><span className="section-kicker">{isRegister ? "GET STARTED" : "YOUR CARE SPACE"}</span><h2>{isRegister ? "Create your account" : "Sign in"}</h2><p>{isRegister ? "A few details to get your account ready." : "Use the email and password linked to your account."}</p></div>
-          <form onSubmit={submit} className="form-stack">
-            {isRegister ? (
-              <label className="form-field"><span>Full name</span><input autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} required minLength={2} maxLength={100} placeholder="Your name" /></label>
-            ) : null}
-            <label className="form-field"><span>Email address</span><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} placeholder="you@example.com" /></label>
-            <label className="form-field"><span>Password</span><input type="password" autoComplete={isRegister ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} required minLength={6} maxLength={128} placeholder={isRegister ? "At least 6 characters" : "Enter your password"} /><small>At least 6 characters</small></label>
-            {isRegister ? <label className="form-field"><span>Confirm password</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required minLength={6} maxLength={128} placeholder="Enter your password again" /></label> : null}
+        <div className="native-auth-logo-circle">
+          <img src="/smriti-care-logo.png" alt="SmritiCare" />
+        </div>
+        <h1 className="native-auth-title">{isRegister ? "Create Your Account" : "Welcome Back"}</h1>
+        <p className="native-auth-subtitle">
+          {isRegister
+            ? `Create your ${role === "PATIENT" ? "personal" : "SmritiCare caregiver"} account`
+            : `Sign in to your SmritiCare ${roleName} account`}
+        </p>
 
-            <fieldset className="role-fieldset">
-              <legend>I’m joining as a</legend>
-              <div className="role-options">
-                {(["PATIENT", "CAREGIVER"] as const).map((value) => (
-                  <label className={`role-option${role === value ? " role-option-selected" : ""}`} key={value}>
-                    <input type="radio" name="role" value={value} checked={role === value} onChange={() => setRole(value)} />
-                    <span>{value === "PATIENT" ? "Patient" : "Caregiver"}</span>
-                    <small>{value === "PATIENT" ? "My care space" : "Supporting someone"}</small>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+        <form className="native-auth-form" onSubmit={submit} noValidate>
+          {isRegister ? (
+            <label className="native-auth-field">
+              <span>Full Name</span>
+              <span className="native-input-shell"><UserRound aria-hidden="true" /><input autoComplete="name" autoCapitalize="words" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Enter your full name" disabled={busy} /></span>
+            </label>
+          ) : null}
 
-            {error ? <div className="form-error" role="alert">{error}</div> : null}
-            <button className="button button-primary button-full button-large" type="submit" disabled={busy}>
-              {busy ? (isRegister ? "Creating account…" : "Signing in…") : (isRegister ? "Create account" : "Sign in")}
-              {!busy ? <ArrowRight className="h-4 w-4" aria-hidden="true" /> : null}
-            </button>
-          </form>
-          <div className="auth-switch">{isRegister ? "Already have an account?" : "New to SmritiCare?"} <Link to={isRegister ? "/login" : "/register"}>{isRegister ? "Sign in" : "Create an account"}</Link></div>
-          <p className="auth-footnote">Your sign-in is handled by the existing SmritiCare backend.</p>
-        </section>
+          <label className="native-auth-field">
+            <span>Email Address</span>
+            <span className="native-input-shell"><Mail aria-hidden="true" /><input type="email" inputMode="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Enter your email" disabled={busy} /></span>
+          </label>
+
+          {isRegister && role === "PATIENT" ? (
+            <>
+              <label className="native-auth-field">
+                <span>Age</span>
+                <span className="native-input-shell"><Cake aria-hidden="true" /><input inputMode="numeric" autoComplete="off" value={age} onChange={(event) => setAge(event.target.value.replace(/[^0-9]/g, ""))} maxLength={3} placeholder="Enter your age" disabled={busy} /></span>
+              </label>
+              <label className="native-auth-field">
+                <span>Preferred Language</span>
+                <span className="native-input-shell"><Languages aria-hidden="true" /><input autoCapitalize="words" value={language} onChange={(event) => setLanguage(event.target.value)} placeholder="e.g. English" disabled={busy} /></span>
+              </label>
+            </>
+          ) : null}
+
+          <label className="native-auth-field">
+            <span>Password</span>
+            <span className="native-input-shell"><LockKeyhole aria-hidden="true" /><input type={showPassword ? "text" : "password"} autoComplete={isRegister ? "new-password" : "current-password"} autoCapitalize="none" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isRegister ? "Create a password" : "Enter your password"} disabled={busy} /><button className="native-password-toggle" type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}><span className="sr-only">{showPassword ? "Hide password" : "Show password"}</span>{showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}</button></span>
+          </label>
+
+          {isRegister ? (
+            <label className="native-auth-field">
+              <span>Confirm Password</span>
+              <span className="native-input-shell"><LockKeyhole aria-hidden="true" /><input type={showConfirmPassword ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Confirm your password" disabled={busy} /><button className="native-password-toggle" type="button" onClick={() => setShowConfirmPassword((visible) => !visible)} aria-label={showConfirmPassword ? "Hide confirmation password" : "Show confirmation password"} aria-pressed={showConfirmPassword}>{showConfirmPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}</button></span>
+            </label>
+          ) : null}
+
+          {!isRegister ? <button className="native-forgot-link" type="button" onClick={() => setForgotNotice(role === "PATIENT" ? "Password reset is not set up yet. Please contact your care team for help signing in." : "Password recovery is not available yet.")}>Forgot Password?</button> : null}
+          {forgotNotice ? <p className="native-auth-notice" role="status">{forgotNotice}</p> : null}
+          {error ? <div className="native-auth-error" role="alert">{error}</div> : null}
+
+          <button className="native-auth-submit" type="submit" disabled={busy}>
+            {isRegister ? <UserRoundPlus aria-hidden="true" /> : <LogIn aria-hidden="true" />}
+            <span>{busy ? (isRegister ? "Creating account…" : "Signing in…") : (isRegister ? "Sign Up" : "Sign In")}</span>
+          </button>
+        </form>
+
+        <div className="native-auth-divider"><span />OR<span /></div>
+        <p className="native-auth-switch">
+          {isRegister ? "Already have an account?" : `Don't have a ${roleName} account?`}
+          <Link to={switchHref}>{isRegister ? " Sign In" : " Sign Up"}</Link>
+        </p>
+        <div className="native-auth-security">
+          <ShieldCheck aria-hidden="true" />
+          <p>Your information is protected and only used to provide your SmritiCare services.</p>
+        </div>
+        <p className="native-auth-note">Authentication uses your existing SmritiCare account.</p>
+        <span className="sr-only">Form type: {authKind}</span>
       </div>
     </main>
   );
