@@ -6,6 +6,7 @@ import type { CaregiverConnection, MemoryInput, MemoryItem } from "../api/types"
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { PageHeading } from "../components/PageHeading";
+import { MemoryMedia } from "../components/MemoryMedia";
 import { EmptyState, ErrorState, InlineNotice, LoadingState } from "../components/States";
 import { useResource } from "../hooks/useResource";
 
@@ -53,6 +54,19 @@ export function MemoriesPage() {
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<MemoryInput>({ title: "", description: "", category: "" });
+
+  const refreshMemoryMedia = useCallback(async (memoryId: string) => {
+    if (!token) throw new Error("Please sign in again.");
+    let refreshed: MemoryItem | undefined;
+    if (caregiverMode) {
+      if (!patientId) throw new Error("Choose a connected patient first.");
+      refreshed = (await api.patientMemories(token, patientId)).memories.find((item) => item.id === memoryId);
+    } else {
+      refreshed = (await api.memory(token, memoryId)).memory;
+    }
+    if (!refreshed) throw new Error("This memory is no longer available.");
+    setData((current) => (current || []).map((item) => item.id === memoryId ? refreshed! : item));
+  }, [caregiverMode, patientId, setData, token]);
 
   useEffect(() => {
     if (caregiverMode && patients?.length) {
@@ -176,7 +190,7 @@ export function MemoriesPage() {
 
       {loading ? <LoadingState label="Loading memories…" /> : error ? <ErrorState message={error} onRetry={reload} /> : memories?.length ? <section className="memory-grid" aria-label="Saved memories">{memories.map((memory) => <article className="panel memory-card" key={memory.id}>
         {editingId === memory.id ? <form className="memory-edit-form" onSubmit={(event) => saveEdit(event, memory.id)}><label className="form-field"><span>Title</span><input required maxLength={120} value={editForm.title} onChange={(event) => setEditForm((current) => ({ ...current, title: event.target.value }))} /></label><label className="form-field"><span>Details</span><textarea rows={4} required value={editForm.description} onChange={(event) => setEditForm((current) => ({ ...current, description: event.target.value }))} /></label><label className="form-field"><span>Category</span><input value={editForm.category || ""} onChange={(event) => setEditForm((current) => ({ ...current, category: event.target.value }))} /></label><div className="form-actions"><button className="button button-outline" type="button" onClick={() => setEditingId(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={busy}><Save className="h-4 w-4" /> Save</button></div></form> : <>
-          {memory.imageUrl ? <img className="memory-media-image" src={memory.imageUrl} alt={`Saved memory: ${memory.title}`} loading="lazy" /> : memory.audioUrl ? <div className="memory-audio-block"><FileAudio2 aria-hidden="true" /><audio controls preload="none" src={memory.audioUrl}><a href={memory.audioUrl}>Listen to {memory.title}</a></audio></div> : <div className="memory-note-block"><BookHeart aria-hidden="true" /></div>}
+          {memory.imageUrl ? <MemoryMedia key={`${memory.id}-image`} title={memory.title} url={memory.imageUrl} kind="image" onRefresh={() => refreshMemoryMedia(memory.id)} /> : memory.audioUrl ? <MemoryMedia key={`${memory.id}-audio`} title={memory.title} url={memory.audioUrl} kind="audio" onRefresh={() => refreshMemoryMedia(memory.id)} /> : <div className="memory-note-block"><BookHeart aria-hidden="true" /></div>}
           <div className="memory-card-body"><div className="memory-card-top"><span className="memory-category">{memory.category || (memory.type === "voice" ? "Voice memory" : memory.type === "photo" ? "Photo memory" : "Personal note")}</span><time>{prettyDate(memory.createdAt)}</time></div><h2>{memory.title}</h2><p>{memory.description || "A memory saved in your care space."}</p><div className="memory-card-actions">{canWrite ? <><button type="button" className="text-link" onClick={() => beginEdit(memory)}><Pencil className="h-4 w-4" aria-hidden="true" /> Edit</button><button type="button" className="text-link text-link-danger" onClick={() => deleteMemory(memory)}><Trash2 className="h-4 w-4" aria-hidden="true" /> Delete</button></> : <span className="memory-readonly-label"><ShieldCheckIcon /> Shared with caregiver</span>}</div></div>
         </>}
       </article>)}</section> : <section className="panel"><EmptyState title={caregiverMode ? "No memories to show" : "Your memory book is ready"} description={caregiverMode ? "There are no memories saved for this patient yet, or the patient has not shared any." : "Save a note, photo, or voice memory to make it easy to find later."} action={canWrite ? <button type="button" className="button button-soft" onClick={() => setShowCreate(true)}><Plus className="h-4 w-4" /> Add your first memory</button> : null} /></section>}

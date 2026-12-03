@@ -69,6 +69,42 @@ export function isLegacyMediaUrl(value: string): boolean {
   }
 }
 
+function getOwnedMemoryKeyFromS3Url(value: string, url: URL, expectedBucket: string, ownerId: string): string | null {
+  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password || url.port || url.hash || url.pathname.includes("\\")) {
+    return null;
+  }
+
+  const hostname = url.hostname.toLowerCase();
+  const bucket = expectedBucket.toLowerCase();
+  const virtualHostedSuffix = hostname.match(/\.s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com(?:\.cn)?$/i)?.[0];
+  const virtualHosted = Boolean(virtualHostedSuffix);
+  if (virtualHosted) {
+    if (hostname.slice(0, -virtualHostedSuffix!.length) !== bucket) return null;
+  } else if (!hasS3EndpointHost(hostname)) {
+    return null;
+  }
+
+  const rawPathSegments = url.pathname.slice(1).split("/");
+  if (rawPathSegments.some((segment) => !segment || /%2f|%5c/i.test(segment))) return null;
+
+  let pathSegments: string[];
+  try {
+    pathSegments = rawPathSegments.map((segment) => decodeURIComponent(segment));
+  } catch {
+    return null;
+  }
+  if (pathSegments.some((segment) => !segment || segment === "." || segment === ".." || segment.includes("\\"))) return null;
+
+  if (virtualHosted) {
+    if (!pathSegments[0]) return null;
+  } else {
+    if (pathSegments.shift()?.toLowerCase() !== bucket) return null;
+  }
+
+  const key = pathSegments.join("/");
+  return isOwnedMemoryObjectKey(key, ownerId) ? key : null;
+}
+
 export async function uploadMemoryObject(key: string, body: Buffer, contentType: string): Promise<void> {
   if (!key.startsWith("memories/")) throw new Error("Invalid memory storage key.");
   await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: contentType }));
@@ -90,11 +126,34 @@ export async function deleteProfileImageObject(key: string, ownerId: string): Pr
   await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
 }
 
-export async function resolveMemoryMedia(value: string | null, ownerId: string): Promise<string | null> {
+export async function resolveMemoryMedia(
+  value: string | null,
+  ownerId: string,
+  signUrl: typeof getSignedUrl = getSignedUrl,
+  client: S3Client = s3,
+): Promise<string | null> {
   if (!value) return null;
-  if (isLegacyMediaUrl(value)) return value;
-  if (!isOwnedMemoryObjectKey(value, ownerId)) return null;
-  return getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: value }), { expiresIn: SIGNED_URL_TTL_SECONDS });
+
+  let key = value;
+  if (!isOwnedMemoryObjectKey(key, ownerId)) {
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      return isLegacyMediaUrl(value) ? value : null;
+    }
+
+    if (isS3UrlCandidate(value, url)) {
+      key = getOwnedMemoryKeyFromS3Url(value, url, BUCKET, ownerId) ?? "";
+      if (!key) return null;
+    } else if (isLegacyMediaUrl(value)) {
+      return value;
+    } else {
+      return null;
+    }
+  }
+
+  return signUrl(client, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: SIGNED_URL_TTL_SECONDS });
 }
 
 export async function resolveProfileImage(

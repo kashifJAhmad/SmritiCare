@@ -43,6 +43,7 @@ const mobileNavItems: NavItem[] = [
 ];
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
+  const { user } = useAuth();
   return (
     <nav aria-label="Main navigation" className="nav-list">
       {navItems.map(({ to, label, icon: Icon }) => (
@@ -54,7 +55,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
           className={({ isActive }) => `nav-link${isActive ? " nav-link-active" : ""}`}
         >
           <Icon className="h-[19px] w-[19px]" strokeWidth={1.8} aria-hidden="true" />
-          <span>{label}</span>
+          <span>{label === "Patient profile" && user?.role === "CAREGIVER" ? "Caregiver profile" : label}</span>
           {label === "AI assistance" ? <span className="nav-soon">Preview</span> : null}
         </NavLink>
       ))}

@@ -69,9 +69,12 @@ async function request<T>(path: string, token?: string, init: RequestInit = {}):
     headers.set("Content-Type", "application/json");
   }
 
+  // Resolve configuration before the fetch catch so a missing or malformed
+  // Vercel setting is reported as configuration, not as a network outage.
+  const origin = getApiOrigin();
   let response: Response;
   try {
-    response = await fetch(`${getApiOrigin()}${path}`, { ...init, headers });
+    response = await fetch(`${origin}${path}`, { ...init, headers });
   } catch {
     throw new ApiError(
       "Could not reach the SmritiCare API. Check that the backend is running and its HTTPS address is configured.",
@@ -97,9 +100,19 @@ const itemPath = (base: string, id: string): string => `${base}/${encodeURICompo
 
 export const api = {
   assetUrl: (value: string) => {
-    const url = new URL(value, getApiOrigin());
+    const apiOrigin = new URL(getApiOrigin());
+    const url = new URL(value, apiOrigin);
     if (import.meta.env.PROD && url.protocol !== "https:") {
-      throw new ApiError("Production profile images must use HTTPS.", 0, "CONFIG");
+      const isLegacyBackendHttpUrl = url.protocol === "http:"
+        && url.hostname === apiOrigin.hostname
+        && !url.username
+        && !url.password
+        && (!url.port || url.port === "80");
+      if (!isLegacyBackendHttpUrl) {
+        throw new ApiError("Production media must use HTTPS.", 0, "CONFIG");
+      }
+      url.protocol = "https:";
+      url.port = "";
     }
     return url.toString();
   },
@@ -158,6 +171,9 @@ export const api = {
 
   memories: (token: string) => request<{ success: boolean; memories: MemoryItem[] }>("/api/memories", token),
 
+  memory: (token: string, memoryId: string) =>
+    request<{ success: boolean; memory: MemoryItem }>(itemPath("/api/memories", memoryId), token),
+
   patientMemories: (token: string, patientId: string) =>
     request<{ success: boolean; memories: MemoryItem[] }>(`/api/memories/patient/${encodeURIComponent(patientId)}`, token),
 
@@ -184,9 +200,10 @@ export const api = {
     const form = new FormData();
     form.set("image", file);
 
+    const origin = getApiOrigin();
     let response: Response;
     try {
-      response = await fetch(`${getApiOrigin()}/api/auth/profile-image`, {
+      response = await fetch(`${origin}/api/auth/profile-image`, {
         method: "POST",
         headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
         body: form,

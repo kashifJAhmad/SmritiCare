@@ -17,7 +17,19 @@ import alertRoutes from "./routes/alert.routes";
 
 const app = express();
 
-app.use(cors());
+const allowedCorsOrigins = new Set(
+  (process.env.CORS_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
+
+app.use(cors({
+  origin: (origin, callback) => callback(null, Boolean(origin && allowedCorsOrigins.has(origin))),
+  methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Accept", "Authorization", "Content-Type"],
+  maxAge: 600,
+}));
 
 app.use(express.json());
 
