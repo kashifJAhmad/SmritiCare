@@ -1,6 +1,11 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_BASE_URL } from "../constants/api";
-import { removeAuthenticatedUserId, saveAuthenticatedUserId } from "./authStorage";
+import {
+    clearAuthSession,
+    getToken as getStoredToken,
+    removeAuthenticatedUserId,
+    saveAuthenticatedUserId,
+    saveToken as saveStoredToken,
+} from "./authStorage";
 
 export type UserRole = "PATIENT" | "CAREGIVER";
 
@@ -38,22 +43,40 @@ type AuthResponse = {
     user: AuthUser;
 };
 
-const TOKEN_KEY = "@smriticCare_auth_token";
+const REQUEST_TIMEOUT_MS = 15000;
 
 async function request(
     endpoint: string,
     options: RequestInit = {},
 ) {
-    const response = await fetch(
-        `${API_BASE_URL}${endpoint}`,
-        {
-            ...options,
-            headers: {
-                "Content-Type": "application/json",
-                ...(options.headers || {}),
+    if (!API_BASE_URL) {
+        throw new Error("Production API base URL is not configured.");
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    let response: Response;
+    try {
+        response = await fetch(
+            `${API_BASE_URL}${endpoint}`,
+            {
+                ...options,
+                signal: options.signal ?? controller.signal,
+                headers: {
+                    "Content-Type": "application/json",
+                    ...(options.headers || {}),
+                },
             },
-        },
-    );
+        );
+    } catch (error: any) {
+        if (error?.name === "AbortError") {
+            throw new Error("Request timed out. Please check your internet connection.");
+        }
+        throw error;
+    } finally {
+        clearTimeout(timeoutId);
+    }
 
     let data: any = null;
 
@@ -75,16 +98,15 @@ async function request(
 }
 
 export async function saveToken(token: string) {
-    await AsyncStorage.setItem(TOKEN_KEY, token);
+    await saveStoredToken(token);
 }
 
 export async function getToken() {
-    return AsyncStorage.getItem(TOKEN_KEY);
+    return getStoredToken();
 }
 
 export async function clearToken() {
-    await AsyncStorage.removeItem(TOKEN_KEY);
-    await removeAuthenticatedUserId();
+    await clearAuthSession();
 }
 
 export async function loginUser(

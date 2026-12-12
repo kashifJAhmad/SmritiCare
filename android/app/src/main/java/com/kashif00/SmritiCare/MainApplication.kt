@@ -1,4 +1,4 @@
-package com.smriticarenativetemplate
+package com.kashif00.SmritiCare
 
 import android.app.Application
 import com.facebook.react.PackageList

@@ -77,9 +77,9 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.smriticarenativetemplate"
+    namespace "com.kashif00.SmritiCare"
     defaultConfig {
-        applicationId "com.smriticarenativetemplate"
+        applicationId "com.kashif00.SmritiCare"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

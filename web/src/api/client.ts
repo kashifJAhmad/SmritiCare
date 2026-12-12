@@ -23,6 +23,14 @@ export class ApiError extends Error {
   }
 }
 
+function browserRequestFailed(): ApiError {
+  return new ApiError(
+    "The browser could not complete this API request. Check network or TLS connectivity and the API's CORS preflight; no HTTP response was received.",
+    0,
+    "NETWORK",
+  );
+}
+
 function getApiOrigin(): string {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
   const value = configured || (import.meta.env.DEV ? "http://localhost:5000" : "");
@@ -76,11 +84,7 @@ async function request<T>(path: string, token?: string, init: RequestInit = {}):
   try {
     response = await fetch(`${origin}${path}`, { ...init, headers });
   } catch {
-    throw new ApiError(
-      "Could not reach the SmritiCare API. Check that the backend is running and its HTTPS address is configured.",
-      0,
-      "NETWORK",
-    );
+    throw browserRequestFailed();
   }
 
   const body = await response.json().catch(() => null) as ({ message?: string } & Record<string, unknown>) | null;
@@ -209,7 +213,7 @@ export const api = {
         body: form,
       });
     } catch {
-      throw new ApiError("Could not reach the SmritiCare API. Check that the backend is running and its HTTPS address is configured.", 0, "NETWORK");
+      throw browserRequestFailed();
     }
 
     const body = await response.json().catch(() => null) as {

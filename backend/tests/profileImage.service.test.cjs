@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const jwt = require("jsonwebtoken");
 const {
   createProfileImageObjectKey,
   isOwnedProfileImageObjectKey,
@@ -21,6 +22,7 @@ const authService = require("../dist/services/auth.service.js");
 const caregiverConnectionController = require("../dist/controllers/caregiverConnection.controller.js");
 const caregiverConnectionService = require("../dist/services/caregiverConnection.service.js");
 const syncService = require("../dist/services/sync.service.js");
+const { authenticate } = require("../dist/middleware/auth.middleware.js");
 const { prisma } = require("../dist/config/database.js");
 const { Prisma } = require("@prisma/client");
 const { connectCaregiverToPatient, getCaregiverPatients } = require("../dist/services/caregiverConnection.service.js");
@@ -41,6 +43,14 @@ function makeResponse() {
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; },
   };
+}
+
+function invokeAuthentication(authorization) {
+  const req = { headers: authorization ? { authorization } : {} };
+  const res = makeResponse();
+  let nextCalled = false;
+  authenticate(req, res, () => { nextCalled = true; });
+  return { req, res, nextCalled };
 }
 
 function makeFile(mimetype = "image/jpeg", buffer = jpeg()) {
@@ -172,6 +182,31 @@ async function main() {
   const unauthorized = await invoke(makeHandler().handler, { userId: null });
   assert.equal(unauthorized.statusCode, 401);
   console.log("PASS missing, unsupported, mismatched, oversized, and unauthenticated uploads are rejected");
+
+  const previousJwtSecret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = "profile-image-test-secret";
+  try {
+    const missingToken = invokeAuthentication(undefined);
+    assert.equal(missingToken.res.statusCode, 401);
+    assert.equal(missingToken.res.body.message, "Authorization token is required.");
+    assert.equal(missingToken.nextCalled, false);
+
+    const expiredToken = jwt.sign({ userId: "patient_123" }, process.env.JWT_SECRET, { expiresIn: -60 });
+    const expired = invokeAuthentication(`Bearer ${expiredToken}`);
+    assert.equal(expired.res.statusCode, 401);
+    assert.equal(expired.res.body.message, "Invalid or expired authentication token.");
+    assert.equal(expired.nextCalled, false);
+
+    const validToken = jwt.sign({ userId: "patient_123" }, process.env.JWT_SECRET, { expiresIn: 60 });
+    const valid = invokeAuthentication(`Bearer ${validToken}`);
+    assert.equal(valid.res.statusCode, 200);
+    assert.equal(valid.req.userId, "patient_123");
+    assert.equal(valid.nextCalled, true);
+  } finally {
+    if (previousJwtSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousJwtSecret;
+  }
+  console.log("PASS profile-image authentication rejects missing and expired JWTs and accepts a valid token");
 
   const profileUploadRoute = profileImageRouter.stack.find((layer) => layer.route?.methods?.post);
   assert.equal(profileUploadRoute.route.stack[0].name, "authenticate");

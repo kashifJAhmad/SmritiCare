@@ -1,4 +1,4 @@
-package com.smriticarenativetemplate
+package com.kashif00.SmritiCare
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
