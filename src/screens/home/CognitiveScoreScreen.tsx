@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Pressable,
@@ -13,7 +13,9 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import {
   getLocalCognitiveScores,
+  getLocalGameResults,
   LocalCognitiveScore,
+  LocalGameResult,
 } from "../../database/repositories/gameRepository";
 import { syncManager } from "../../services/syncManager";
 
@@ -49,14 +51,17 @@ const COLORS = {
   outlineVariant: "#CDD2C8",
 };
 
-const weeklyScores = [
-  { day: "Mon", score: 60 },
-  { day: "Tue", score: 75 },
-  { day: "Wed", score: 85 },
-  { day: "Thu", score: 82, current: true },
-  { day: "Fri", score: 20, muted: true },
-  { day: "Sat", score: 20, muted: true },
-  { day: "Sun", score: 20, muted: true },
+const GAMES = [
+  { id: "guess-food", title: "Guess the Food" },
+  { id: "traditional-dress", title: "Traditional Dress Match" },
+  { id: "festival-memory", title: "Festival Memory" },
+  { id: "belongs-together", title: "What Belongs Together?" },
+  { id: "spot-difference", title: "Spot the Difference" },
+  { id: "odd-one-out", title: "Odd One Out" },
+  { id: "color-sequence", title: "Color Sequence" },
+  { id: "sound-games", title: "Sound Games" },
+  { id: "what-is-missing", title: "What Is Missing?" },
+  { id: "memory-match", title: "Memory Match" },
 ];
 
 export default function CognitiveScoreScreen({
@@ -66,23 +71,47 @@ export default function CognitiveScoreScreen({
   onFamilyPhotos,
   onStartExercise,
 }: CognitiveScoreScreenProps) {
-  const [latestScore, setLatestScore] = useState(82);
+  const [latestScore, setLatestScore] = useState<number | null>(null);
   const [scoresList, setScoresList] = useState<
     LocalCognitiveScore[]
   >([]);
+  const [gameResults, setGameResults] = useState<LocalGameResult[]>([]);
+
+  const recentScores = useMemo(
+    () => [...scoresList].slice(0, 7).reverse(),
+    [scoresList],
+  );
+
+  const gameProgress = useMemo(() => {
+    return GAMES.map((game) => {
+      const results = gameResults.filter((result) =>
+        (result.gameName || "").trim().toLowerCase().replace(/[\s_]+/g, "-") === game.id,
+      );
+      return {
+        ...game,
+        plays: results.length,
+        bestScore: results.reduce<number | null>(
+          (best, result) => best === null ? result.score : Math.max(best, result.score),
+          null,
+        ),
+        latest: results[0] ?? null,
+      };
+    });
+  }, [gameResults]);
 
   useEffect(() => {
     const loadScores = async () => {
       try {
         const targetUserId = userId || "patient_local";
 
-        const scores =
-          await getLocalCognitiveScores(targetUserId);
+        const [scores, results] = await Promise.all([
+          getLocalCognitiveScores(targetUserId),
+          getLocalGameResults(targetUserId),
+        ]);
 
-        if (scores && scores.length > 0) {
-          setScoresList(scores);
-          setLatestScore(scores[0].score);
-        }
+        setScoresList(scores || []);
+        setGameResults(results || []);
+        setLatestScore(scores?.[0]?.score ?? null);
       } catch (error) {
         console.log(
           "Error loading cognitive scores:",
@@ -177,21 +206,17 @@ export default function CognitiveScoreScreen({
 
           {/* Score card */}
           <View style={styles.scoreCard}>
-            <Text style={styles.scoreHeading}>
-              Doing Great!
-            </Text>
+            <Text style={styles.scoreHeading}>Cognitive Practice</Text>
 
             <Text style={styles.scoreDescription}>
-              Your mind is active and engaged today.
+              A record of your game practice. These scores are not a medical assessment.
             </Text>
 
             <View style={styles.gaugeContainer}>
               <View style={styles.gaugeOuter}>
-                <View style={styles.gaugeProgress} />
-
                 <View style={styles.gaugeInner}>
                   <Text style={styles.scoreNumber}>
-                    {latestScore}
+                    {latestScore ?? "—"}
                   </Text>
 
                   <Text style={styles.scoreOutOf}>
@@ -201,60 +226,63 @@ export default function CognitiveScoreScreen({
               </View>
             </View>
 
-            {scoresList.length > 0 ? (
+            {latestScore !== null ? (
               <Text style={styles.updatedText}>
-                Based on your latest recorded exercise
+                Latest recorded practice score
               </Text>
-            ) : null}
+            ) : <Text style={styles.updatedText}>Play a game to begin tracking practice.</Text>}
           </View>
 
           {/* Weekly progress */}
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>
-              Weekly Progress
+              Recent Practice Scores
             </Text>
 
-            <View style={styles.chart}>
-              {weeklyScores.map((item) => (
+            {recentScores.length > 0 ? <View style={styles.chart}>
+              {recentScores.map((item, index) => (
                 <View
-                  key={item.day}
+                  key={item.id}
                   style={styles.barColumn}
                 >
                   <View style={styles.barArea}>
-                    {item.current ? (
-                      <View style={styles.scoreTooltip}>
-                        <Text style={styles.tooltipText}>
-                          {latestScore}
-                        </Text>
-                      </View>
-                    ) : null}
+                    <View style={styles.scoreTooltip}>
+                      <Text style={styles.tooltipText}>{item.score}</Text>
+                    </View>
 
                     <View
                       style={[
                         styles.bar,
                         {
-                          height: `${item.score}%`,
+                          height: `${Math.max(8, Math.min(100, item.score))}%`,
                         },
-                        item.current &&
-                          styles.currentBar,
-                        item.muted &&
-                          styles.mutedBar,
+                        index === recentScores.length - 1 && styles.currentBar,
                       ]}
                     />
                   </View>
 
-                  <Text
-                    style={[
-                      styles.dayLabel,
-                      item.current &&
-                        styles.currentDayLabel,
-                    ]}
-                  >
-                    {item.day}
-                  </Text>
+                  <Text style={styles.dayLabel}>{new Date(item.recordedAt).toLocaleDateString(undefined, { month: "numeric", day: "numeric" })}</Text>
                 </View>
               ))}
-            </View>
+            </View> : <Text style={styles.emptyText}>Your completed game scores will appear here.</Text>}
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Game Progress</Text>
+            <Text style={styles.sectionDescription}>Your saved results on this device, including practice completed offline.</Text>
+            {gameProgress.map((game) => (
+              <View key={game.id} style={styles.gameProgressRow}>
+                <View style={styles.gameProgressIcon}>
+                  <MaterialIcons name={game.plays > 0 ? "check-circle" : "sports-esports"} size={25} color={game.plays > 0 ? COLORS.primary : COLORS.outline} />
+                </View>
+                <View style={styles.gameProgressText}>
+                  <Text style={styles.gameProgressTitle}>{game.title}</Text>
+                  <Text style={styles.gameProgressDetail}>
+                    {game.plays > 0 ? `${game.plays} ${game.plays === 1 ? "game" : "games"} played · best ${game.bestScore} points` : "Not played yet"}
+                  </Text>
+                </View>
+              </View>
+            ))}
           </View>
 
           {/* Insights */}
@@ -531,6 +559,59 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     fontWeight: "800",
     color: COLORS.text,
+  },
+
+  sectionDescription: {
+    marginTop: -10,
+    marginBottom: 14,
+    fontSize: 15,
+    lineHeight: 22,
+    color: COLORS.textSecondary,
+  },
+
+  emptyText: {
+    paddingVertical: 18,
+    fontSize: 16,
+    lineHeight: 24,
+    color: COLORS.textSecondary,
+    textAlign: "center",
+  },
+
+  gameProgressRow: {
+    minHeight: 70,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.outlineVariant,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+
+  gameProgressIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: COLORS.surfaceLow,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  gameProgressText: {
+    flex: 1,
+    marginLeft: 12,
+  },
+
+  gameProgressTitle: {
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: "800",
+    color: COLORS.text,
+  },
+
+  gameProgressDetail: {
+    marginTop: 2,
+    fontSize: 15,
+    lineHeight: 21,
+    color: COLORS.textSecondary,
   },
 
   chart: {
