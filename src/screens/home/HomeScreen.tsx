@@ -13,6 +13,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import QuickAssist from '../../components/QuickAssist';
+import PatientBottomNav, { PATIENT_BOTTOM_CONTENT_CLEARANCE } from '../../components/PatientBottomNav';
 
 type HomeScreenProps = {
   onHome: () => void;
@@ -26,51 +27,6 @@ type HomeScreenProps = {
   onMemory: () => void;
   onVoiceAssistant?: () => void;
 };
-
-type NavButtonProps = {
-  label: string;
-  icon: string;
-  active?: boolean;
-  onPress: () => void;
-};
-
-function NavButton({
-  label,
-  icon,
-  active = false,
-  onPress,
-}: NavButtonProps) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.navButton,
-        active && styles.navButtonActive,
-        pressed && styles.navButtonPressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Text
-        style={[
-          styles.navIcon,
-          active && styles.navIconActive,
-        ]}
-      >
-        {icon}
-      </Text>
-
-      <Text
-        style={[
-          styles.navLabel,
-          active && styles.navLabelActive,
-        ]}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
 
 type ActionCardProps = {
   title: string;
@@ -447,42 +403,17 @@ export default function HomeScreen({
           <View style={styles.bottomSpacing} />
         </ScrollView>
 
-        {/* BOTTOM NAVIGATION - KEPT EXACTLY AS REQUESTED */}
-        <View style={styles.bottomNav}>
-          <NavButton
-            label="Home"
-            icon="⌂"
-            active
-            onPress={onHome}
-          />
-
-          <NavButton
-            label="Games"
-            icon="🎮"
-            onPress={onGames}
-          />
-
-          <NavButton
-            label="Schedule"
-            icon="📅"
-            onPress={onSchedule}
-          />
-
-          <NavButton
-            label="Memories"
-            icon="💚"
-            onPress={onMemory}
-          />
-
-          <NavButton
-            label="Profile"
-            icon="👤"
-            onPress={onProfile}
-          />
-        </View>
+        <PatientBottomNav
+          activeTab="home"
+          onHome={onHome}
+          onGames={onGames}
+          onSchedule={onSchedule}
+          onMemory={onMemory}
+          onProfile={onProfile}
+        />
 
         <QuickAssist
-          bottomOffset={100}
+          bottomOffset={84}
           onVoiceAssistant={onVoiceAssistant}
         />
       </View>
@@ -903,61 +834,6 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
 
-  /* BOTTOM NAVIGATION - STRUCTURE UNCHANGED */
-
-  bottomNav: {
-    minHeight: 70,
-    width: '100%',
-    backgroundColor: COLORS.surface,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-  },
-
-  navButton: {
-    flex: 1,
-    minHeight: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 12,
-    paddingVertical: 5,
-  },
-
-  navButtonActive: {
-    backgroundColor: COLORS.greenSoft,
-  },
-
-  navButtonPressed: {
-    opacity: 0.65,
-  },
-
-  navIcon: {
-    fontSize: 21,
-    lineHeight: 25,
-    color: COLORS.secondaryText,
-  },
-
-  navIconActive: {
-    color: COLORS.green,
-  },
-
-  navLabel: {
-    fontSize: 11,
-    lineHeight: 15,
-    color: COLORS.secondaryText,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-
-  navLabelActive: {
-    color: COLORS.green,
-    fontWeight: '800',
-  },
-
   /* GENERAL */
 
   cardPressed: {
@@ -970,6 +846,6 @@ const styles = StyleSheet.create({
   },
 
   bottomSpacing: {
-    height: 20,
+    height: PATIENT_BOTTOM_CONTENT_CLEARANCE,
   },
 });

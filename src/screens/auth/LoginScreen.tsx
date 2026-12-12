@@ -43,6 +43,7 @@ export default function LoginScreen({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false);;
+  const loginInProgress = React.useRef(false);
 
   const handleForgotPassword = () => {
     Alert.alert(
@@ -52,6 +53,8 @@ export default function LoginScreen({
   };
 
   const handleLogin = async () => {
+    if (loginInProgress.current) return;
+
     if (!email.trim()) {
       Alert.alert("Missing information", "Please enter your email.");
       return;
@@ -62,6 +65,7 @@ export default function LoginScreen({
       return;
     }
 
+    loginInProgress.current = true;
     try {
       setLoading(true);
 
@@ -78,6 +82,7 @@ export default function LoginScreen({
 
       onLogin(result.token, result.user);
     } catch (error) {
+      loginInProgress.current = false;
       setLoading(false);
 
       const message =

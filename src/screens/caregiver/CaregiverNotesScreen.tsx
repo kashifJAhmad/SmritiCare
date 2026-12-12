@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
     Alert,
     Image,
+    Platform,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -23,6 +24,8 @@ type CaregiverNotesScreenProps = {
 };
 
 type FilterType = 'all' | 'cognitive' | 'routine' | 'sleep';
+
+const SYSTEM_FONT = Platform.select({ android: 'sans-serif', ios: undefined, default: undefined });
 
 const COLORS = {
     background: '#FCF9F8',
@@ -807,7 +810,7 @@ const styles = StyleSheet.create({
         marginHorizontal: 8,
         textAlign: 'center',
         color: COLORS.primary,
-        fontFamily: 'Plus Jakarta Sans',
+        fontFamily: SYSTEM_FONT,
         fontSize: 28,
         lineHeight: 34,
         fontWeight: '700',
@@ -893,7 +896,7 @@ const styles = StyleSheet.create({
 
     patientName: {
         color: COLORS.onSurface,
-        fontFamily: 'Plus Jakarta Sans',
+        fontFamily: SYSTEM_FONT,
         fontSize: 17,
         lineHeight: 22,
         fontWeight: '700',
@@ -902,7 +905,7 @@ const styles = StyleSheet.create({
     patientAge: {
         marginLeft: 5,
         color: COLORS.secondary,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 13,
         lineHeight: 18,
         fontWeight: '500',
@@ -917,7 +920,7 @@ const styles = StyleSheet.create({
     monitoringText: {
         marginLeft: 4,
         color: COLORS.secondary,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 13,
         lineHeight: 18,
         fontWeight: '500',
@@ -961,7 +964,7 @@ const styles = StyleSheet.create({
 
     addObservationText: {
         color: COLORS.onPrimary,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 18,
         lineHeight: 24,
         fontWeight: '600',
@@ -1005,7 +1008,7 @@ const styles = StyleSheet.create({
     },
 
     filterText: {
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 15,
         lineHeight: 20,
         fontWeight: '600',
@@ -1078,7 +1081,7 @@ const styles = StyleSheet.create({
 
     metricLabel: {
         color: COLORS.secondary,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 12,
         lineHeight: 16,
         fontWeight: '600',
@@ -1087,7 +1090,7 @@ const styles = StyleSheet.create({
     metricValue: {
         marginTop: 2,
         color: COLORS.onSurface,
-        fontFamily: 'Plus Jakarta Sans',
+        fontFamily: SYSTEM_FONT,
         fontSize: 16,
         lineHeight: 21,
         fontWeight: '700',
@@ -1112,7 +1115,7 @@ const styles = StyleSheet.create({
 
     timelineTitle: {
         color: COLORS.onSurface,
-        fontFamily: 'Plus Jakarta Sans',
+        fontFamily: SYSTEM_FONT,
         fontSize: 20,
         lineHeight: 26,
         fontWeight: '700',
@@ -1121,7 +1124,7 @@ const styles = StyleSheet.create({
 
     observationCount: {
         color: COLORS.secondary,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 13,
         lineHeight: 18,
         fontWeight: '600',
@@ -1177,7 +1180,7 @@ const styles = StyleSheet.create({
 
     noteTime: {
         color: COLORS.secondary,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 14,
         lineHeight: 19,
         fontWeight: '600',
@@ -1191,7 +1194,7 @@ const styles = StyleSheet.create({
     },
 
     noteTagText: {
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 12,
         lineHeight: 16,
         fontWeight: '600',
@@ -1200,7 +1203,7 @@ const styles = StyleSheet.create({
 
     noteText: {
         color: COLORS.onSurface,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 16,
         lineHeight: 24,
         fontWeight: '400',
@@ -1240,7 +1243,7 @@ const styles = StyleSheet.create({
 
     initialText: {
         color: COLORS.onSecondary,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 12,
         lineHeight: 16,
         fontWeight: '700',
@@ -1249,7 +1252,7 @@ const styles = StyleSheet.create({
     authorText: {
         flex: 1,
         color: COLORS.onSurfaceVariant,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 13,
         lineHeight: 18,
         fontWeight: '600',
@@ -1281,7 +1284,7 @@ const styles = StyleSheet.create({
     emptyTitle: {
         marginTop: 10,
         color: COLORS.onSurface,
-        fontFamily: 'Plus Jakarta Sans',
+        fontFamily: SYSTEM_FONT,
         fontSize: 18,
         lineHeight: 24,
         fontWeight: '700',
@@ -1291,7 +1294,7 @@ const styles = StyleSheet.create({
     emptyText: {
         marginTop: 5,
         color: COLORS.onSurfaceVariant,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 15,
         lineHeight: 21,
         textAlign: 'center',
@@ -1328,7 +1331,7 @@ const styles = StyleSheet.create({
     privacyText: {
         flex: 1,
         color: COLORS.onSurfaceVariant,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 13,
         lineHeight: 19,
         fontWeight: '600',
@@ -1373,7 +1376,7 @@ const styles = StyleSheet.create({
     navLabel: {
         marginTop: 2,
         color: COLORS.onSurfaceVariant,
-        fontFamily: 'Atkinson Hyperlegible Next',
+        fontFamily: SYSTEM_FONT,
         fontSize: 14,
         lineHeight: 18,
         fontWeight: '600',

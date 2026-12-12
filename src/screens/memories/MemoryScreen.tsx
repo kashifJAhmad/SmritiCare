@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useState } from "react";
+﻿import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -6,7 +6,6 @@ import {
   Linking,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,6 +16,7 @@ import {
 
 import QuickAssist from "../../components/QuickAssist";
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from "../../utils/imagePickerCompat";
 
 
@@ -33,8 +33,30 @@ import {
 } from "../../database/repositories/memoryRepository";
 import { syncManager } from "../../services/syncManager";
 import { networkMonitor } from "../../services/networkMonitor";
+import PatientBottomNav, { PATIENT_BOTTOM_CONTENT_CLEARANCE } from "../../components/PatientBottomNav";
 
 type MemoryType = "text" | "photo" | "voice";
+type SelectedImage = {
+  uri: string;
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
+};
+
+function resolveImageMimeType(type?: string, fileName?: string, uri?: string): SelectedImage["mimeType"] | null {
+  const declaredType = type?.split(";")[0].trim().toLowerCase();
+  if (declaredType) {
+    return declaredType === "image/jpeg" || declaredType === "image/png" || declaredType === "image/webp"
+      ? declaredType
+      : null;
+  }
+
+  const source = `${fileName ?? ""} ${uri ?? ""}`.toLowerCase();
+  const extension = source.match(/\.(jpe?g|png|webp)(?:$|[?#\s])/i)?.[1]?.toLowerCase();
+  if (extension === "png") return "image/png";
+  if (extension === "webp") return "image/webp";
+  if (extension === "jpg" || extension === "jpeg") return "image/jpeg";
+
+  return "image/jpeg";
+}
 
 type Memory = {
   id: string;
@@ -103,12 +125,13 @@ export default function MemoryScreen({
   const [category, setCategory] = useState("");
 
   const [selectedImage, setSelectedImage] =
-    useState<string | null>(null);
+    useState<SelectedImage | null>(null);
 
   const [recordedAudio, setRecordedAudio] =
     useState<string | null>(null);
 
   const [saving, setSaving] = useState(false);
+  const saveInProgress = useRef(false);
 
   const recorder = useAudioRecorderWithStates({ subscriptionDuration: 0.5 });
 
@@ -264,8 +287,15 @@ export default function MemoryScreen({
         !result.canceled &&
         Boolean(result.assets?.[0]?.uri)
       ) {
-        const uri = result.assets?.[0]?.uri;
-        if (uri) setSelectedImage(uri);
+        const asset = result.assets?.[0];
+        if (asset?.uri) {
+          const mimeType = resolveImageMimeType(asset.type, asset.fileName, asset.uri);
+          if (!mimeType) {
+            Alert.alert("Unsupported photo", "Choose a JPG, PNG, or WEBP image.");
+            return;
+          }
+          setSelectedImage({ uri: asset.uri, mimeType });
+        }
         setRecordedAudio(null);
       }
     } catch (error) {
@@ -304,11 +334,15 @@ export default function MemoryScreen({
         !result.canceled &&
         Boolean(result.assets?.[0]?.uri)
       ) {
-        const uri = result.assets?.[0]?.uri;
-
-        console.log("CAMERA IMAGE URI:", uri);
-
-        if (uri) setSelectedImage(uri);
+        const asset = result.assets?.[0];
+        if (asset?.uri) {
+          const mimeType = resolveImageMimeType(asset.type, asset.fileName, asset.uri);
+          if (!mimeType) {
+            Alert.alert("Unsupported photo", "Choose a JPG, PNG, or WEBP image.");
+            return;
+          }
+          setSelectedImage({ uri: asset.uri, mimeType });
+        }
         setRecordedAudio(null);
       }
     } catch (error) {
@@ -380,18 +414,17 @@ export default function MemoryScreen({
         throw new Error("Please log in again.");
       }
 
-      const fileName = `memory-${Date.now()}.jpg`;
-
-      console.log("UPLOADING PHOTO:", {
-        uri: selectedImage,
-        fileName,
-        platform: Platform.OS,
-      });
+      const extension = selectedImage.mimeType === "image/png"
+        ? "png"
+        : selectedImage.mimeType === "image/webp"
+          ? "webp"
+          : "jpg";
+      const fileName = `memory-${Date.now()}.${extension}`;
 
       await uploadMemoryFile(
-        selectedImage,
+        selectedImage.uri,
         fileName,
-        "image/jpeg",
+        selectedImage.mimeType,
         "photo",
         token,
       );
@@ -528,17 +561,19 @@ export default function MemoryScreen({
   };
 
   const saveMemory = async () => {
-    if (memoryType === "text") {
-      await saveTextMemory();
-      return;
+    if (saveInProgress.current) return;
+    saveInProgress.current = true;
+    try {
+      if (memoryType === "text") {
+        await saveTextMemory();
+      } else if (memoryType === "photo") {
+        await savePhotoMemory();
+      } else {
+        await saveVoiceMemory();
+      }
+    } finally {
+      saveInProgress.current = false;
     }
-
-    if (memoryType === "photo") {
-      await savePhotoMemory();
-      return;
-    }
-
-    await saveVoiceMemory();
   };
 
   const deleteMemory = async (id: string) => {
@@ -605,7 +640,7 @@ export default function MemoryScreen({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right', 'bottom']}>
       <View style={styles.screen}>
         <ScrollView
           style={styles.scrollView}
@@ -613,6 +648,8 @@ export default function MemoryScreen({
             styles.content,
             isMobile && styles.contentMobile,
           ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
@@ -658,7 +695,7 @@ export default function MemoryScreen({
               ]}
             >
               <TypeButton
-                icon="ðŸ“"
+                icon="description"
                 label="Text"
                 active={memoryType === "text"}
                 onPress={() =>
@@ -667,7 +704,7 @@ export default function MemoryScreen({
               />
 
               <TypeButton
-                icon="ðŸ“·"
+                icon="photo-camera"
                 label="Photo"
                 active={memoryType === "photo"}
                 onPress={() =>
@@ -676,7 +713,7 @@ export default function MemoryScreen({
               />
 
               <TypeButton
-                icon="ðŸŽ™ï¸"
+                icon="mic"
                 label="Voice"
                 active={memoryType === "voice"}
                 onPress={() =>
@@ -687,6 +724,7 @@ export default function MemoryScreen({
 
             <TextInput
               style={styles.input}
+                      accessibilityLabel="Memory title"
               placeholder="Memory title"
               placeholderTextColor={COLORS.outline}
               value={title}
@@ -784,7 +822,7 @@ export default function MemoryScreen({
                   >
                     <Image
                       source={{
-                        uri: selectedImage,
+                        uri: selectedImage.uri,
                       }}
                       style={styles.previewImage}
                       resizeMode="cover"
@@ -888,9 +926,10 @@ export default function MemoryScreen({
                   <View
                     style={styles.voicePreview}
                   >
-                    <Text style={styles.voiceTitle}>
-                      ðŸŽ™ï¸ Recording ready
-                    </Text>
+                    <View style={styles.voiceTitleRow}>
+                      <MaterialIcons name="mic" size={22} color={COLORS.primary} />
+                      <Text style={styles.voiceTitle}>Recording ready</Text>
+                    </View>
 
                     <Text
                       style={styles.voiceDuration}
@@ -1098,41 +1137,17 @@ export default function MemoryScreen({
           <View style={styles.bottomSpace} />
         </ScrollView>
 
-        <View style={styles.bottomNav}>
-          <NavButton
-            label="Home"
-            icon="home"
-            onPress={onHome}
-          />
-
-          <NavButton
-            label="Games"
-            icon="extension"
-            onPress={onGames}
-          />
-
-          <NavButton
-            label="Schedule"
-            icon="alarm"
-            onPress={onSchedule}
-          />
-
-          <NavButton
-            label="Memory"
-            icon="auto-stories"
-            active
-            onPress={onMemory}
-          />
-
-          <NavButton
-            label="Profile"
-            icon="person"
-            onPress={onProfile}
-          />
-        </View>
+        <PatientBottomNav
+          activeTab="memory"
+          onHome={onHome}
+          onGames={onGames}
+          onSchedule={onSchedule}
+          onMemory={onMemory}
+          onProfile={onProfile}
+        />
 
         <QuickAssist
-          bottomOffset={86}
+          bottomOffset={84}
           onVoiceAssistant={onVoiceAssistant}
         />
       </View>
@@ -1146,7 +1161,7 @@ function TypeButton({
   active,
   onPress,
 }: {
-  icon: string;
+  icon: React.ComponentProps<typeof MaterialIcons>["name"];
   label: string;
   active: boolean;
   onPress: () => void;
@@ -1158,57 +1173,21 @@ function TypeButton({
         active && styles.typeButtonActive,
       ]}
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label} memory type`}
+      accessibilityState={{ selected: active }}
     >
-      <Text style={styles.typeIcon}>{icon}</Text>
+      <MaterialIcons
+        name={icon}
+        size={24}
+        color={active ? COLORS.primary : COLORS.onSurfaceVariant}
+      />
 
       <Text
         style={[
           styles.typeButtonText,
           active &&
             styles.typeButtonTextActive,
-        ]}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function NavButton({
-  label,
-  icon,
-  active,
-  onPress,
-}: {
-  label: string;
-  icon: React.ComponentProps<
-    typeof MaterialIcons
-  >["name"];
-  active?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      style={[
-        styles.navButton,
-        active && styles.navButtonActive,
-      ]}
-      onPress={onPress}
-    >
-      <MaterialIcons
-        name={icon}
-        size={22}
-        color={
-          active
-            ? COLORS.primary
-            : COLORS.onSurfaceVariant
-        }
-      />
-
-      <Text
-        style={[
-          styles.navLabel,
-          active && styles.navLabelActive,
         ]}
       >
         {label}
@@ -1308,7 +1287,7 @@ const styles = StyleSheet.create({
   },
 
   typeRowMobile: {
-    flexDirection: "column",
+    flexDirection: "row",
   },
 
   typeButton: {
@@ -1325,11 +1304,6 @@ const styles = StyleSheet.create({
   typeButtonActive: {
     backgroundColor: COLORS.primaryFixed,
     borderColor: COLORS.primary,
-  },
-
-  typeIcon: {
-    fontSize: 22,
-    marginBottom: 4,
   },
 
   typeButtonText: {
@@ -1368,7 +1342,7 @@ const styles = StyleSheet.create({
   },
 
   actionRowMobile: {
-    flexDirection: "column",
+    flexDirection: "row",
   },
 
   actionButton: {
@@ -1492,6 +1466,12 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "800",
     color: COLORS.primary,
+  },
+
+  voiceTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
 
   voiceDuration: {
@@ -1679,7 +1659,7 @@ const styles = StyleSheet.create({
   },
 
   bottomSpace: {
-    height: 100,
+    height: PATIENT_BOTTOM_CONTENT_CLEARANCE,
   },
 
   bottomNav: {

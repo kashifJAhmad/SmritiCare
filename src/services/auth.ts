@@ -2,7 +2,6 @@ import { API_BASE_URL } from "../constants/api";
 import {
     clearAuthSession,
     getToken as getStoredToken,
-    removeAuthenticatedUserId,
     saveAuthenticatedUserId,
     saveToken as saveStoredToken,
 } from "./authStorage";

@@ -4,13 +4,10 @@ const DEVELOPMENT_API_BASE_URL = Platform.OS === "android"
   ? "http://10.0.2.2:5000"
   : "http://localhost:5000";
 
-const DEFAULT_PRODUCTION_API_BASE_URL = "https://smriticare-api.duckdns.org";
+const PRODUCTION_API_BASE_URL = "https://smriticare-api.duckdns.org";
 
 function getProductionApiBaseUrl(): string {
-  const configured =
-    process.env.SMRITICARE_API_BASE_URL?.trim() ||
-    process.env.EXPO_PUBLIC_API_BASE_URL?.trim() ||
-    DEFAULT_PRODUCTION_API_BASE_URL;
+  const configured = PRODUCTION_API_BASE_URL;
 
   let url: URL;
   try {

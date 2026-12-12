@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Alert,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +10,8 @@ import {
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import QuickAssist from '../../components/QuickAssist';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import PatientBottomNav, { PATIENT_BOTTOM_CONTENT_CLEARANCE } from '../../components/PatientBottomNav';
 
 type GamesScreenProps = {
   onBack?: () => void;
@@ -67,55 +68,6 @@ type Game = {
   bar: string;
   onPress?: () => void;
 };
-
-type NavButtonProps = {
-  label: string;
-  icon: string;
-  active?: boolean;
-  onPress?: () => void;
-};
-
-/* ====================================================
-   BOTTOM NAVIGATION BUTTON
-==================================================== */
-
-function NavButton({
-  label,
-  icon,
-  active = false,
-  onPress,
-}: NavButtonProps) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [
-        styles.navButton,
-        active && styles.navButtonActive,
-        pressed && styles.navButtonPressed,
-      ]}
-    >
-      <Text
-        style={[
-          styles.navIcon,
-          active && styles.navIconActive,
-        ]}
-      >
-        {icon}
-      </Text>
-
-      <Text
-        style={[
-          styles.navLabel,
-          active && styles.navLabelActive,
-        ]}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
 
 /* ====================================================
    GAMES SCREEN
@@ -355,7 +307,7 @@ export default function GamesScreen({
   ==================================================== */
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <View style={styles.container}>
 
         {/* ====================================================
@@ -533,47 +485,21 @@ export default function GamesScreen({
             BOTTOM NAVIGATION
         ==================================================== */}
 
-        <View style={styles.bottomNav}>
-
-          <NavButton
-            label="Home"
-            icon="⌂"
-            onPress={onHome}
-          />
-
-          <NavButton
-            label="Games"
-            icon="🎮"
-            active
-            onPress={onGames}
-          />
-
-          <NavButton
-            label="Schedule"
-            icon="📅"
-            onPress={onSchedule}
-          />
-
-          <NavButton
-            label="Memories"
-            icon="💚"
-            onPress={onMemory}
-          />
-
-          <NavButton
-            label="Profile"
-            icon="👤"
-            onPress={onProfile}
-          />
-
-        </View>
+        <PatientBottomNav
+          activeTab="games"
+          onHome={onHome}
+          onGames={onGames}
+          onSchedule={onSchedule}
+          onMemory={onMemory}
+          onProfile={onProfile}
+        />
 
         {/* ====================================================
             QUICK ASSIST
         ==================================================== */}
 
         <QuickAssist
-          bottomOffset={100}
+          bottomOffset={84}
           onVoiceAssistant={onVoiceAssistant}
         />
 
@@ -1007,89 +933,7 @@ const styles = StyleSheet.create({
   },
 
   bottomSpacing: {
-    height: 25,
+    height: PATIENT_BOTTOM_CONTENT_CLEARANCE,
   },
 
-  /* ====================================================
-     BOTTOM NAVIGATION
-  ==================================================== */
-
-  bottomNav: {
-    height: 88,
-    width: '100%',
-
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-
-    backgroundColor: COLORS.surface,
-
-    borderTopWidth: 2,
-    borderTopColor: COLORS.outlineVariant,
-
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-
-    shadowOffset: {
-      width: 0,
-      height: -2,
-    },
-
-    elevation: 8,
-  },
-
-  navButton: {
-    width: 72,
-    minHeight: 64,
-
-    borderRadius: 14,
-
-    alignItems: 'center',
-    justifyContent: 'center',
-
-    paddingVertical: 6,
-  },
-
-  navButtonActive: {
-    backgroundColor: COLORS.primaryContainer,
-  },
-
-  navButtonPressed: {
-    opacity: 0.7,
-
-    transform: [
-      {
-        scale: 0.96,
-      },
-    ],
-  },
-
-  navIcon: {
-    fontSize: 25,
-    lineHeight: 30,
-
-    color: COLORS.onSurfaceVariant,
-  },
-
-  navIconActive: {
-    color: COLORS.onPrimaryContainer,
-  },
-
-  navLabel: {
-    marginTop: 3,
-
-    fontSize: 13,
-    lineHeight: 18,
-
-    fontWeight: '700',
-
-    color: COLORS.onSurfaceVariant,
-  },
-
-  navLabelActive: {
-    color: COLORS.onPrimaryContainer,
-  },
 });

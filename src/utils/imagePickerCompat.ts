@@ -23,7 +23,11 @@ export async function launchImageLibraryAsync(options: any) {
 
   return {
     canceled: result.didCancel ?? false,
-    assets: result.assets?.map(asset => ({ uri: asset.uri })),
+    assets: result.assets?.flatMap(asset => asset.uri ? [{
+      uri: asset.uri,
+      type: asset.type,
+      fileName: asset.fileName,
+    }] : []),
   };
 }
 
@@ -36,6 +40,10 @@ export async function launchCameraAsync(options: any) {
 
   return {
     canceled: result.didCancel ?? false,
-    assets: result.assets?.map(asset => ({ uri: asset.uri })),
+    assets: result.assets?.flatMap(asset => asset.uri ? [{
+      uri: asset.uri,
+      type: asset.type,
+      fileName: asset.fileName,
+    }] : []),
   };
 }

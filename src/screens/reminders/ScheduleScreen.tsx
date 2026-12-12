@@ -5,7 +5,6 @@ import {
   Alert,
   Modal,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Switch,
@@ -17,9 +16,11 @@ import {
 
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 
 import QuickAssist from '../../components/QuickAssist';
+import PatientBottomNav, { PATIENT_BOTTOM_CONTENT_CLEARANCE } from '../../components/PatientBottomNav';
 
 import { getToken } from '../../services/authStorage';
 import { API_BASE_URL } from '../../constants/api';
@@ -303,57 +304,6 @@ function convertApiTask(
         task.repeatType,
       ),
   };
-}
-
-// ============================================================
-// NAV BUTTON
-// ============================================================
-
-function NavButton({
-  label,
-  icon,
-  active,
-  onPress,
-}: {
-  label: string;
-  icon: string;
-  active?: boolean;
-  onPress?: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.navButton,
-        active &&
-          styles.navButtonActive,
-        pressed &&
-          styles.navPressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Text
-        style={[
-          styles.navIcon,
-          active &&
-            styles.navIconActive,
-        ]}
-      >
-        {icon}
-      </Text>
-
-      <Text
-        style={[
-          styles.navLabel,
-          active &&
-            styles.navLabelActive,
-        ]}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
 }
 
 // ============================================================
@@ -1564,6 +1514,7 @@ export default function ScheduleScreen({
   return (
     <SafeAreaView
       style={styles.safeArea}
+      edges={['top', 'left', 'right', 'bottom']}
     >
       <View
         style={styles.container}
@@ -1813,57 +1764,21 @@ export default function ScheduleScreen({
             BOTTOM NAVIGATION
         ==================================================== */}
 
-        <View
-          style={styles.bottomNav}
-        >
-          <NavButton
-            label="Home"
-            icon="âŒ‚"
-            onPress={
-              onHome
-            }
-          />
-
-          <NavButton
-            label="Games"
-            icon="ðŸŽ®"
-            onPress={
-              onGames
-            }
-          />
-
-          <NavButton
-            label="Schedule"
-            icon="ðŸ“…"
-            active
-            onPress={
-              onSchedule
-            }
-          />
-
-          <NavButton
-            label="Memories"
-            icon="ðŸ’š"
-            onPress={
-              onMemory
-            }
-          />
-
-          <NavButton
-            label="Profile"
-            icon="ðŸ‘¤"
-            onPress={
-              onProfile
-            }
-          />
-        </View>
+        <PatientBottomNav
+          activeTab="schedule"
+          onHome={onHome}
+          onGames={onGames}
+          onSchedule={onSchedule}
+          onMemory={onMemory}
+          onProfile={onProfile}
+        />
 
         {/* ====================================================
             QUICK ASSIST
         ==================================================== */}
 
         <QuickAssist
-          bottomOffset={100}
+          bottomOffset={84}
           onVoiceAssistant={
             onVoiceAssistant
           }
@@ -2871,7 +2786,7 @@ const styles = StyleSheet.create({
   },
 
   bottomSpace: {
-    height: 20,
+    height: PATIENT_BOTTOM_CONTENT_CLEARANCE,
   },
 
   // ==========================================================

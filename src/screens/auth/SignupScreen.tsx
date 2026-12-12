@@ -68,8 +68,11 @@ export default function SignupScreen({
     useState(false);
 
   const [loading, setLoading] = useState(false);
+  const signupInProgress = React.useRef(false);
 
   const handleSignup = async () => {
+    if (signupInProgress.current) return;
+
     const cleanName = fullName.trim();
     const cleanEmail = email.trim();
     const cleanLanguage = language.trim();
@@ -132,6 +135,7 @@ export default function SignupScreen({
       }
     }
 
+    signupInProgress.current = true;
     try {
       setLoading(true);
 
@@ -144,8 +148,6 @@ export default function SignupScreen({
           cleanLanguage || undefined,
       });
 
-      setLoading(false);
-
       Alert.alert(
         "Account Created",
         "Your SmritiCare patient account has been created successfully.",
@@ -157,6 +159,7 @@ export default function SignupScreen({
         ],
       );
     } catch (error) {
+      signupInProgress.current = false;
       setLoading(false);
 
       const message =
