@@ -51,6 +51,7 @@ type ProfileScreenProps = {
   onSchedule?: () => void;
   onMemory?: () => void;
   onProfile?: () => void;
+  onProfileImageChanged?: (profileImageUrl: string | null) => void;
    onLogout?: () => void;
 };
 
@@ -175,6 +176,7 @@ export default function ProfileScreen({
   onGames,
   onSchedule,
   onLogout,
+  onProfileImageChanged,
 }: ProfileScreenProps) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
@@ -726,6 +728,7 @@ export default function ProfileScreen({
       const data = await getMyProfile();
 
       setProfile(data);
+      onProfileImageChanged?.(data.profileImageUrl ?? null);
 
       setFullName(data.fullName || "");
       setAge(
@@ -767,6 +770,7 @@ export default function ProfileScreen({
     loadConnectedCaregiver,
     loadEmergencyContacts,
     loadPatientCode,
+    onProfileImageChanged,
   ]);
 
   useEffect(() => {
@@ -971,6 +975,7 @@ export default function ProfileScreen({
       });
 
       setProfile(updated);
+      onProfileImageChanged?.(updated.profileImageUrl ?? null);
       setPhotoModalVisible(false);
 
       showMessage(
@@ -1007,6 +1012,7 @@ export default function ProfileScreen({
           });
 
           setProfile(updated);
+          onProfileImageChanged?.(updated.profileImageUrl ?? null);
           setPhotoModalVisible(false);
 
           showMessage(

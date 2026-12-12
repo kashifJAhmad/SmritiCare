@@ -82,6 +82,22 @@ export default function CognitiveScoreScreen({
     [scoresList],
   );
 
+  const practiceGuidance = useMemo(() => {
+    if (latestScore === null) {
+      return {
+        title: "Start at your own pace",
+        body: "Choose a game you enjoy. Your first result will appear here after you finish a session.",
+        icon: "play-circle-outline",
+      };
+    }
+
+    return {
+      title: "How to read your progress",
+      body: "Compare points within the same game below. Scores can vary with tiredness, distractions, or familiarity. One session cannot show a change in health, and there is no patient level to reach.",
+      icon: "insights",
+    };
+  }, [latestScore]);
+
   const gameProgress = useMemo(() => {
     return GAMES.map((game) => {
       const results = gameResults.filter((result) =>
@@ -95,6 +111,7 @@ export default function CognitiveScoreScreen({
           null,
         ),
         latest: results[0] ?? null,
+        previous: results[1] ?? null,
       };
     });
   }, [gameResults]);
@@ -201,7 +218,7 @@ export default function CognitiveScoreScreen({
           </Text>
 
           <Text style={styles.pageSubtitle}>
-            A simple view of your recent mental exercise progress.
+            A friendly record of games you have played.
           </Text>
 
           {/* Score card */}
@@ -209,7 +226,7 @@ export default function CognitiveScoreScreen({
             <Text style={styles.scoreHeading}>Cognitive Practice</Text>
 
             <Text style={styles.scoreDescription}>
-              A record of your game practice. These scores are not a medical assessment.
+              Game practice only. This score cannot measure memory health or determine a dementia stage.
             </Text>
 
             <View style={styles.gaugeContainer}>
@@ -226,11 +243,40 @@ export default function CognitiveScoreScreen({
               </View>
             </View>
 
+            <View
+              style={styles.scoreTrack}
+              accessible
+              accessibilityLabel={latestScore === null
+                ? "No practice score recorded"
+                : `Practice score ${latestScore} out of 100`}
+            >
+              <View
+                style={[
+                  styles.scoreFill,
+                  { width: `${Math.max(0, Math.min(100, latestScore ?? 0))}%` },
+                ]}
+              />
+            </View>
+            <View style={styles.scoreScaleLabels}>
+              <Text style={styles.scoreScaleLabel}>0</Text>
+              <Text style={styles.scoreScaleLabel}>100 practice points</Text>
+            </View>
+
             {latestScore !== null ? (
               <Text style={styles.updatedText}>
                 Latest recorded practice score
               </Text>
             ) : <Text style={styles.updatedText}>Play a game to begin tracking practice.</Text>}
+          </View>
+
+          <View style={styles.guidanceCard}>
+            <View style={styles.guidanceIcon}>
+              <MaterialIcons name={practiceGuidance.icon} size={27} color={COLORS.primary} />
+            </View>
+            <View style={styles.guidanceText}>
+              <Text style={styles.guidanceTitle}>{practiceGuidance.title}</Text>
+              <Text style={styles.guidanceBody}>{practiceGuidance.body}</Text>
+            </View>
           </View>
 
           {/* Weekly progress */}
@@ -278,7 +324,11 @@ export default function CognitiveScoreScreen({
                 <View style={styles.gameProgressText}>
                   <Text style={styles.gameProgressTitle}>{game.title}</Text>
                   <Text style={styles.gameProgressDetail}>
-                    {game.plays > 0 ? `${game.plays} ${game.plays === 1 ? "game" : "games"} played · best ${game.bestScore} points` : "Not played yet"}
+                    {game.plays > 0
+                      ? `${game.plays} ${game.plays === 1 ? "session" : "sessions"} · best ${game.bestScore} points${game.latest && game.previous
+                        ? ` · latest ${game.latest.score} (${game.latest.score > game.previous.score ? "+" : ""}${game.latest.score - game.previous.score} vs previous)`
+                        : game.latest ? ` · latest ${game.latest.score} points` : ""}`
+                      : "Not played yet"}
                   </Text>
                 </View>
               </View>
@@ -314,7 +364,7 @@ export default function CognitiveScoreScreen({
                 </Text>
 
                 <Text style={styles.insightDescription}>
-                  A quick 5-minute puzzle to boost focus.
+                  Play at a comfortable pace and take breaks when you like.
                 </Text>
               </View>
 
@@ -469,6 +519,45 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
 
+  guidanceCard: {
+    marginTop: 14,
+    padding: 18,
+    borderRadius: 20,
+    backgroundColor: "#E7EFE3",
+    borderWidth: 1,
+    borderColor: "#D5E2D0",
+    flexDirection: "row",
+    alignItems: "flex-start",
+  },
+
+  guidanceIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    backgroundColor: COLORS.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  guidanceText: {
+    flex: 1,
+    marginLeft: 13,
+  },
+
+  guidanceTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    color: COLORS.primary,
+  },
+
+  guidanceBody: {
+    marginTop: 5,
+    fontSize: 15,
+    lineHeight: 22,
+    color: COLORS.textSecondary,
+  },
+
   scoreHeading: {
     fontSize: 27,
     lineHeight: 34,
@@ -491,6 +580,34 @@ const styles = StyleSheet.create({
     marginTop: 18,
     alignItems: "center",
     justifyContent: "center",
+  },
+
+  scoreTrack: {
+    width: "100%",
+    maxWidth: 420,
+    height: 12,
+    borderRadius: 6,
+    overflow: "hidden",
+    backgroundColor: COLORS.surfaceVariant,
+  },
+
+  scoreFill: {
+    height: "100%",
+    borderRadius: 6,
+    backgroundColor: COLORS.primary,
+  },
+
+  scoreScaleLabels: {
+    width: "100%",
+    maxWidth: 420,
+    marginTop: 5,
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+
+  scoreScaleLabel: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
   },
 
   gaugeOuter: {

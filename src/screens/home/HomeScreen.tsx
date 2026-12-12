@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -26,6 +27,7 @@ type HomeScreenProps = {
   onGames: () => void;
   onMemory: () => void;
   onVoiceAssistant?: () => void;
+  profileImageUrl?: string | null;
 };
 
 type ActionCardProps = {
@@ -149,8 +151,14 @@ export default function HomeScreen({
   onGames,
   onMemory,
   onVoiceAssistant,
+  profileImageUrl,
 }: HomeScreenProps) {
   const { width } = useWindowDimensions();
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [profileImageUrl]);
 
   const isMobile = width < 768;
   const isTablet = width >= 768 && width < 1100;
@@ -214,11 +222,20 @@ export default function HomeScreen({
               accessibilityRole="button"
               accessibilityLabel="Open profile"
             >
-              <Ionicons
-                name="person-outline"
-                size={23}
-                color={COLORS.text}
-              />
+              {profileImageUrl && !avatarFailed ? (
+                <Image
+                  source={{ uri: profileImageUrl }}
+                  style={styles.profileAvatar}
+                  accessibilityLabel="Your profile photo"
+                  onError={() => setAvatarFailed(true)}
+                />
+              ) : (
+                <Ionicons
+                  name="person-outline"
+                  size={23}
+                  color={COLORS.text}
+                />
+              )}
             </Pressable>
 
             <Pressable
@@ -539,6 +556,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#F4F3EC',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  profileAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
   },
 
   /* CONTENT */

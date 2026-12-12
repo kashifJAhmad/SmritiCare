@@ -16,27 +16,27 @@ import { syncManager } from '../../services/syncManager';
 ==================================================== */
 
 const COLORS = {
-  background: '#F4FAFF',
+  background: '#FBF9F1',
   surface: '#FFFFFF',
   white: '#FFFFFF',
 
-  surfaceContainer: '#EAF3F7',
-  surfaceContainerHigh: '#E2EEF4',
-  surfaceContainerLow: '#E9F6FD',
+  surfaceContainer: '#F1F0E7',
+  surfaceContainerHigh: '#E3E8DF',
+  surfaceContainerLow: '#E7EFE3',
 
-  primary: '#00450D',
-  primaryContainer: '#1B5E20',
+  primary: '#3F6F45',
+  primaryContainer: '#315A36',
   onPrimary: '#FFFFFF',
-  onPrimaryContainer: '#90D689',
+  onPrimaryContainer: '#D7E7D2',
 
-  secondary: '#00629E',
-  secondaryContainer: '#D7EEFF',
+  secondary: '#B96F43',
+  secondaryContainer: '#F7E9DC',
 
   outline: '#717A6D',
-  outlineVariant: '#C0C9BB',
+  outlineVariant: '#CDD2C8',
 
-  onSurface: '#111D23',
-  onSurfaceVariant: '#41493E',
+  onSurface: '#1B1C17',
+  onSurfaceVariant: '#565A52',
 
   correct: '#E2F3E0',
   correctBorder: '#2E7D32',
@@ -47,7 +47,7 @@ const COLORS = {
   wrongText: '#93000A',
 
   cardFace: '#FFFFFF',
-  cardBack: '#1B5E20',
+  cardBack: '#3F6F45',
   cardMatched: '#E2F3E0',
   cardMatchedBorder: '#2E7D32',
 };
@@ -521,16 +521,16 @@ export default function MemoryMatchScreen({
 
     let resultTitle = 'Good Work!';
     let resultMessage =
-      `You completed all ${LEVELS.length} levels. Keep practicing to strengthen your memory.`;
+      `You completed all ${LEVELS.length} levels. Thank you for spending time with the game.`;
 
     if (percentage >= 90) {
       resultTitle = 'Excellent!';
       resultMessage =
-        'Amazing work! Your memory is sharp and strong.';
+        'You completed a very strong game session. Enjoy the accomplishment.';
     } else if (percentage >= 70) {
       resultTitle = 'Great Job!';
       resultMessage =
-        'You did very well. A little more practice can make your memory even stronger.';
+        'You completed a strong game session. Keep choosing a pace that feels comfortable.';
     }
 
     return (
@@ -823,7 +823,7 @@ export default function MemoryMatchScreen({
                 </Text>
 
                 <Text style={styles.correctMessageText}>
-                  Great memory! Keep going.
+                  Nice match. Take your time with the next cards.
                 </Text>
               </View>
             </View>
@@ -922,9 +922,9 @@ export default function MemoryMatchScreen({
                       style={styles.cardBackContainer}
                     >
                       <MaterialIcons
-                        name="help-outline"
-                        size={32}
-                        color="rgba(255,255,255,0.8)"
+                        name="auto-awesome"
+                        size={31}
+                        color={COLORS.onPrimaryContainer}
                       />
                     </View>
                   )}
@@ -1344,6 +1344,8 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: COLORS.cardBack,
     borderRadius: 14,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.28)',
   },
 
   /* LEVEL COMPLETE */

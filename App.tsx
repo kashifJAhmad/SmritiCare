@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -200,6 +200,12 @@ function AppContent() {
 
   const [patient, setPatient] =
     useState<PatientUser | null>(null);
+
+  const handleProfileImageChanged = useCallback((profileImageUrl: string | null) => {
+    setPatient((current) => current
+      ? { ...current, profileImageUrl }
+      : current);
+  }, []);
 
   const [loading, setLoading] =
     useState(true);
@@ -890,6 +896,7 @@ function AppContent() {
   if (screen === "home") {
     return (
       <HomeScreen
+        profileImageUrl={patient?.profileImageUrl}
         onHome={() => {
           setScreen("home");
         }}
@@ -1268,6 +1275,7 @@ function AppContent() {
   if (screen === "profile") {
     return (
       <ProfileScreen
+        onProfileImageChanged={handleProfileImageChanged}
         onBack={() => {
           setScreen("home");
         }}
