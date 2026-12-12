@@ -135,8 +135,53 @@ const LEVELS: LevelConfig[] = [
   {
     level: 5,
     difficulty: 'Challenge',
+    title: 'Memory Match',
+    subtitle: 'Find 6 pairs. Stay focused and take your time.',
+    pairs: 6,
+    columns: 4,
+    points: 100,
+  },
+  {
+    level: 6,
+    difficulty: 'Challenge +',
+    title: 'Memory Match',
+    subtitle: 'Find 7 pairs. Look carefully at each card.',
+    pairs: 7,
+    columns: 4,
+    points: 100,
+  },
+  {
+    level: 7,
+    difficulty: 'Advanced',
+    title: 'Memory Match',
+    subtitle: 'Find 8 pairs and remember where you saw them.',
+    pairs: 8,
+    columns: 4,
+    points: 100,
+  },
+  {
+    level: 8,
+    difficulty: 'Advanced +',
+    title: 'Memory Match',
+    subtitle: 'Find 8 pairs with fewer mistakes.',
+    pairs: 8,
+    columns: 4,
+    points: 100,
+  },
+  {
+    level: 9,
+    difficulty: 'Expert',
+    title: 'Memory Match',
+    subtitle: 'Find 8 pairs. Keep your attention on the cards.',
+    pairs: 8,
+    columns: 4,
+    points: 100,
+  },
+  {
+    level: 10,
+    difficulty: 'Final Challenge',
     title: 'Final Challenge',
-    subtitle: '8 pairs! Use your memory to find them all.',
+    subtitle: 'Your final round: find all 8 pairs.',
     pairs: 8,
     columns: 4,
     points: 100,
@@ -275,9 +320,9 @@ export default function MemoryMatchScreen({
       saveCognitiveScoreLocally({
         userId: targetUserId,
         score: percentage,
-        memory: Math.min(100, Math.round(percentage * 1.1)),
-        attention: Math.min(100, Math.round(percentage * 1.05)),
-        reaction: 85,
+        // This is a game-derived practice score, not a clinical assessment.
+        memory: percentage,
+        attention: percentage,
       }).catch((err) =>
         console.warn('Failed saving cognitive score locally:', err),
       );
@@ -476,7 +521,7 @@ export default function MemoryMatchScreen({
 
     let resultTitle = 'Good Work!';
     let resultMessage =
-      'You completed all five levels. Keep practicing to strengthen your memory.';
+      `You completed all ${LEVELS.length} levels. Keep practicing to strengthen your memory.`;
 
     if (percentage >= 90) {
       resultTitle = 'Excellent!';
@@ -532,9 +577,7 @@ export default function MemoryMatchScreen({
             </Text>
 
             <View style={styles.scoreCard}>
-              <Text style={styles.scoreLabel}>
-                Your Final Score
-              </Text>
+              <Text style={styles.scoreLabel}>Final Game Score</Text>
 
               <Text style={styles.scoreValue}>
                 {finalScore}
@@ -542,6 +585,15 @@ export default function MemoryMatchScreen({
 
               <Text style={styles.scoreOutOf}>
                 out of {LEVELS.length * 100} points
+              </Text>
+            </View>
+
+            <View style={styles.scoreCard}>
+              <Text style={styles.scoreLabel}>Cognitive Practice Score</Text>
+              <Text style={styles.scoreValue}>{percentage}</Text>
+              <Text style={styles.scoreOutOf}>out of 100</Text>
+              <Text style={styles.scoreOutOf}>
+                Based on your Memory Match performance; not a medical assessment.
               </Text>
             </View>
 
