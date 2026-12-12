@@ -329,6 +329,9 @@ export default function ScheduleScreen({
   const [tasks, setTasks] =
     useState<Task[]>([]);
 
+  const [scheduledReminderTaskIds, setScheduledReminderTaskIds] =
+    useState<Set<string>>(() => new Set());
+
   const [loading, setLoading] =
     useState(true);
 
@@ -385,16 +388,49 @@ export default function ScheduleScreen({
     'NONE',
   );
 
+  const refreshScheduledReminderTasks = useCallback(async () => {
+    if (Platform.OS === 'web') {
+      setScheduledReminderTaskIds(new Set());
+      return;
+    }
+    const { getScheduledTaskReminders } = await import('../../services/notifications');
+    const scheduled = await getScheduledTaskReminders();
+    setScheduledReminderTaskIds(new Set(
+      scheduled
+        .map((item) => String(item.notification.data?.taskId ?? ''))
+        .filter(Boolean),
+    ));
+  }, []);
+
+  const showReminderFailure = useCallback((heading: string, error: unknown) => {
+    const details = error instanceof Error
+      ? error.message
+      : 'Android could not confirm that the reminder is active.';
+    const code = (error as { code?: string } | null)?.code;
+    const buttons: Array<{ text: string; style?: 'default' | 'cancel' | 'destructive'; onPress?: () => void }> = [
+      { text: 'OK', style: 'cancel' },
+    ];
+    if (code === 'exact-alarm-disabled' || code === 'permission-denied' || code === 'channel-blocked') {
+      buttons.push({
+        text: 'Open settings',
+        onPress: () => {
+          void import('../../services/notifications')
+            .then(({ openReminderSettings }) => openReminderSettings(code))
+            .catch(() => Alert.alert('Settings unavailable', 'Open Android Settings and allow SmritiCare notifications or exact alarms.'));
+        },
+      });
+    }
+    Alert.alert(heading, details, buttons);
+  }, []);
+
   // ==========================================================
   // SYNC LOCAL NOTIFICATIONS
   // ==========================================================
   const syncLocalNotifications = useCallback(async (
     apiTasks: ApiTask[],
   ) => {
-    if (
-      Platform.OS === 'web' ||
-      false
-    ) {
+    if (Platform.OS === 'web') {
+      setScheduledReminderTaskIds(new Set());
       return;
     }
 
@@ -457,13 +493,14 @@ export default function ScheduleScreen({
           );
         }
       }
+      await refreshScheduledReminderTasks();
     } catch (notificationError) {
       console.warn(
         'LOCAL NOTIFICATION SYNC FAILED:',
         notificationError,
       );
     }
-  }, []);
+  }, [refreshScheduledReminderTasks]);
 
   // ==========================================================
   // LOAD TASKS
@@ -539,9 +576,14 @@ export default function ScheduleScreen({
     } catch (error) {
       console.error('LOAD TASKS ERROR:', error);
     } finally {
+      try {
+        await refreshScheduledReminderTasks();
+      } catch (error) {
+        console.warn('COULD NOT READ SCHEDULED REMINDERS:', error);
+      }
       setLoading(false);
     }
-  }, [syncLocalNotifications, userId]);
+  }, [refreshScheduledReminderTasks, syncLocalNotifications, userId]);
 
   useEffect(() => {
     void loadTasks();
@@ -749,41 +791,43 @@ export default function ScheduleScreen({
 
       syncManager.triggerSync().catch(() => {});
 
-      // Schedule local notification if supported
-      if (
-        newTask.reminderEnabled &&
-        !newTask.completed &&
-        Platform.OS !== 'web' &&
-        true
-      ) {
-        try {
-          const { scheduleTaskReminder } = await import(
-            '../../services/notifications'
-          );
-
-          await scheduleTaskReminder(
-            newTask.id,
-            newTask.title,
-            newTask.scheduledAt,
-            newTask.reminderEnabled,
-            newTask.repeatType,
-            newTask.completed,
-          );
-        } catch (notificationError) {
-          console.warn(
-            'LOCAL NOTIFICATION COULD NOT BE SCHEDULED:',
-            notificationError,
-          );
+      let reminderScheduled = false;
+      let reminderFailure: unknown = null;
+      if (newTask.reminderEnabled && !newTask.completed) {
+        if (Platform.OS === 'web') {
+          reminderFailure = new Error('Local notification reminders are only available in the mobile app.');
+        } else {
+          try {
+            const { scheduleTaskReminder } = await import('../../services/notifications');
+            const notificationId = await scheduleTaskReminder(
+              newTask.id,
+              newTask.title,
+              newTask.scheduledAt,
+              newTask.reminderEnabled,
+              newTask.repeatType,
+              newTask.completed,
+            );
+            reminderScheduled = Boolean(notificationId);
+            if (!reminderScheduled) reminderFailure = new Error('Android did not confirm a scheduled notification.');
+          } catch (notificationError) {
+            reminderFailure = notificationError;
+            console.warn('LOCAL NOTIFICATION COULD NOT BE SCHEDULED:', notificationError);
+          }
+          await refreshScheduledReminderTasks();
         }
       }
 
       setShowAddModal(false);
       resetForm();
 
-      Alert.alert(
-        'Task Added',
-        `${newTask.title} has been added to your schedule.`,
-      );
+      if (newTask.reminderEnabled && !newTask.completed && !reminderScheduled) {
+        showReminderFailure('Task saved, reminder not scheduled', reminderFailure);
+      } else if (newTask.reminderEnabled && reminderScheduled) {
+        Alert.alert('Task and reminder saved', newTask.title + ' was added and its reminder is scheduled on this device.');
+      } else {
+        Alert.alert('Task Added', newTask.title + ' has been added to your schedule.');
+      }
+
     } catch (error) {
       console.error(
         'CREATE TASK ERROR:',
@@ -806,57 +850,19 @@ export default function ScheduleScreen({
   // SEND REMINDER NOW
   // ==========================================================
 
-  const sendReminderNow = async (
-    task: Task,
-  ) => {
+  const sendReminderNow = async (task: Task) => {
+    if (Platform.OS === 'web') {
+      showReminderFailure('Reminder unavailable', new Error('Local notifications are only available in the mobile app.'));
+      return;
+    }
+
     try {
-      if (
-        Platform.OS === 'web' ||
-        false
-      ) {
-        Alert.alert(
-          'Reminder',
-          `Reminder: ${task.title}`,
-        );
-        return;
-      }
-
-      const {
-        sendTaskReminderNow,
-      } = await import(
-        '../../services/notifications'
-      );
-
-      const sent =
-        await sendTaskReminderNow(
-          task.id,
-          task.title,
-          task.description,
-        );
-
-      if (sent) {
-        Alert.alert(
-          'Reminder Sent',
-          `Reminder sent for "${task.title}".`,
-        );
-      } else {
-        Alert.alert(
-          'Reminder',
-          'The reminder could not be sent. Please make sure notification permission is enabled.',
-        );
-      }
+      const { sendTaskReminderNow } = await import('../../services/notifications');
+      await sendTaskReminderNow(task.id, task.title, task.description);
+      Alert.alert('Reminder displayed', 'A reminder for "' + task.title + '" was sent to this device.');
     } catch (error) {
-      console.error(
-        'SEND REMINDER ERROR:',
-        error,
-      );
-
-      Alert.alert(
-        'Reminder Error',
-        error instanceof Error
-          ? error.message
-          : 'Unable to send the reminder.',
-      );
+      console.error('SEND REMINDER ERROR:', error);
+      showReminderFailure('Could not display reminder', error);
     }
   };
 
@@ -909,6 +915,7 @@ export default function ScheduleScreen({
               await cancelTaskRemindersByTaskId(
                 id,
               );
+              await refreshScheduledReminderTasks();
             } catch (notificationError) {
               console.warn(
                 'COULD NOT CANCEL DELETED TASK REMINDER:',
@@ -1044,6 +1051,7 @@ export default function ScheduleScreen({
                 );
               }
             }
+            await refreshScheduledReminderTasks();
           } catch (notificationError) {
             console.warn(
               'TASK NOTIFICATION UPDATE FAILED:',
@@ -1142,9 +1150,10 @@ export default function ScheduleScreen({
           ]}
         >
           <View
-            style={
-              styles.taskInfo
-            }
+            style={[
+              styles.taskInfo,
+              isMobile && styles.taskInfoMobile,
+            ]}
           >
             <View
               style={[
@@ -1215,24 +1224,25 @@ export default function ScheduleScreen({
               >
                 {task.reminderEnabled ? (
                   <View
-                    style={
-                      styles.metaBadge
-                    }
+                    style={[
+                      styles.metaBadge,
+                      scheduledReminderTaskIds.has(task.id)
+                        ? styles.reminderScheduledBadge
+                        : styles.reminderUnscheduledBadge,
+                    ]}
                   >
                     <MaterialIcons
-                      name="notifications-active"
+                      name={scheduledReminderTaskIds.has(task.id) ? "notifications-active" : "notifications-off"}
                       size={15}
-                      color={
-                        COLORS.primary
-                      }
+                      color={scheduledReminderTaskIds.has(task.id) ? COLORS.primary : COLORS.secondary}
                     />
-
                     <Text
-                      style={
-                        styles.metaBadgeText
-                      }
+                      style={[
+                        styles.metaBadgeText,
+                        !scheduledReminderTaskIds.has(task.id) && styles.reminderUnscheduledText,
+                      ]}
                     >
-                      Reminder on
+                      {scheduledReminderTaskIds.has(task.id) ? 'Reminder scheduled' : 'Reminder not scheduled'}
                     </Text>
                   </View>
                 ) : (
@@ -1328,13 +1338,11 @@ export default function ScheduleScreen({
                 }
               />
 
-              <Text
-                style={
-                  styles.reminderButtonText
-                }
-              >
-                Remind
-              </Text>
+              {!isMobile && (
+                <Text style={styles.reminderButtonText}>
+                  Remind
+                </Text>
+              )}
             </Pressable>
 
             <Pressable
@@ -2535,6 +2543,9 @@ const styles = StyleSheet.create({
 
   taskContentMobile: {
     padding: 14,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 12,
   },
 
   taskInfo: {
@@ -2542,6 +2553,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minWidth: 0,
+  },
+
+  taskInfoMobile: {
+    width: '100%',
+    flex: 0,
+    alignItems: 'flex-start',
   },
 
   taskIcon: {
@@ -2556,6 +2573,7 @@ const styles = StyleSheet.create({
   taskText: {
     flex: 1,
     minWidth: 0,
+    flexShrink: 1,
   },
 
   taskTitle: {
@@ -2563,6 +2581,7 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: '800',
     color: COLORS.onSurface,
+    flexShrink: 1,
   },
 
   completedTaskTitle: {
@@ -2612,6 +2631,18 @@ const styles = StyleSheet.create({
   metaBadgeOff: {
     backgroundColor:
       COLORS.surfaceLow,
+  },
+
+  reminderScheduledBadge: {
+    backgroundColor: '#E7EFE3',
+  },
+
+  reminderUnscheduledBadge: {
+    backgroundColor: '#FFF0E5',
+  },
+
+  reminderUnscheduledText: {
+    color: COLORS.secondary,
   },
 
   metaBadgeText: {
@@ -2676,7 +2707,9 @@ const styles = StyleSheet.create({
   },
 
   taskActionsMobile: {
-    marginLeft: 8,
+    marginLeft: 0,
+    alignSelf: 'stretch',
+    justifyContent: 'flex-end',
   },
 
   deleteButton: {
@@ -2691,9 +2724,9 @@ const styles = StyleSheet.create({
   },
 
   deleteButtonMobile: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
   },
 
   deleteButtonPressed: {

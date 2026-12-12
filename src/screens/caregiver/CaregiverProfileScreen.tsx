@@ -651,12 +651,12 @@ export default function CaregiverProfileScreen({
   /* Profile photo                                                          */
   /* ---------------------------------------------------------------------- */
 
-  const uploadPhoto = async (uri: string) => {
+  const uploadPhoto = async (asset: ImagePicker.PickedImageAsset) => {
     try {
       setUploadingPhoto(true);
 
       const imageUrl =
-        await uploadProfileImage(uri, profile?.id);
+        await uploadProfileImage(asset, profile?.id);
 
       const updated =
         await updateMyProfile({
@@ -701,6 +701,8 @@ export default function CaregiverProfileScreen({
             ImagePicker.MediaTypeOptions.Images,
           allowsEditing: true,
           aspect: [1, 1],
+          maxWidth: 1024,
+          maxHeight: 1024,
           quality: 0.85,
         });
 
@@ -712,7 +714,7 @@ export default function CaregiverProfileScreen({
       }
 
       await uploadPhoto(
-        result.assets[0].uri,
+        result.assets[0],
       );
     } catch (error) {
       showMessage(
@@ -741,6 +743,8 @@ export default function CaregiverProfileScreen({
         await ImagePicker.launchCameraAsync({
           allowsEditing: true,
           aspect: [1, 1],
+          maxWidth: 1024,
+          maxHeight: 1024,
           quality: 0.85,
         });
 
@@ -752,7 +756,7 @@ export default function CaregiverProfileScreen({
       }
 
       await uploadPhoto(
-        result.assets[0].uri,
+        result.assets[0],
       );
     } catch (error) {
       showMessage(

@@ -1,4 +1,5 @@
 import { getAuthenticatedUserId, getToken } from "./authStorage";
+import { Platform } from "react-native";
 
 import { API_BASE_URL } from "../constants/api";
 
@@ -255,7 +256,7 @@ export async function updateMyProfile(
 }
 
 export async function uploadProfileImage(
-  uri: string,
+  asset: { uri: string; type?: string; fileName?: string; fileSize?: number },
   profileUserId?: string | null,
 ): Promise<string> {
   const token = await getToken();
@@ -264,82 +265,76 @@ export async function uploadProfileImage(
     throw new Error("You are not logged in.");
   }
 
+  const uri = asset.uri.trim();
+  if (!uri) throw new Error("The selected image is unavailable. Please choose it again.");
+  if (typeof asset.fileSize === "number" && asset.fileSize > 5 * 1024 * 1024) {
+    throw new Error("The selected image is larger than 5 MB. Choose a smaller photo.");
+  }
+
+  const extensionFromUri = uri.split(/[?#]/, 1)[0].split("/").pop()?.split(".").pop()?.toLowerCase();
+  const extensionFromName = asset.fileName?.split(/[?#]/, 1)[0].split(".").pop()?.toLowerCase();
+  const inferredMimeType = extensionFromName === "png" || extensionFromUri === "png"
+    ? "image/png"
+    : extensionFromName === "webp" || extensionFromUri === "webp"
+      ? "image/webp"
+      : extensionFromName === "jpg" || extensionFromName === "jpeg" || extensionFromUri === "jpg" || extensionFromUri === "jpeg"
+        ? "image/jpeg"
+        : null;
+  const detectedMimeType = (asset.type || inferredMimeType || "").toLowerCase();
+  const mimeType = detectedMimeType === "image/jpg" ? "image/jpeg" : detectedMimeType;
+  if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(mimeType)) {
+    throw new Error("Choose a JPG, PNG, or WEBP image for your profile photo.");
+  }
+
+  const mimeExtension = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+  const suppliedName = asset.fileName?.split(/[\\/]/).pop()?.trim();
+  const filename = suppliedName && /\.(jpe?g|png|webp)$/i.test(suppliedName)
+    ? suppliedName.replace(/[^A-Za-z0-9._-]/g, "_")
+    : "profile-" + Date.now() + "." + mimeExtension;
   const formData = new FormData();
 
-  const filename =
-    uri.split("/").pop() ||
-    `profile-${Date.now()}.jpg`;
-
-  const extension = filename.includes(".")
-    ? filename.split(".").pop()?.toLowerCase()
-    : "jpg";
-
-  const mimeType =
-    extension === "png"
-      ? "image/png"
-      : extension === "webp"
-        ? "image/webp"
-        : "image/jpeg";
-
-  // --------------------------------------------------
-  // WEB
-  // --------------------------------------------------
-  // Expo Web gives us a browser URI/blob.
-  // We must convert it into a real Blob/File.
-  // --------------------------------------------------
-
-  if (
-    typeof window !== "undefined" &&
-    typeof window.fetch === "function"
-  ) {
+  if (Platform.OS === "web") {
     const imageResponse = await fetch(uri);
-
     if (!imageResponse.ok) {
-      throw new Error(
-        "Unable to read the selected image.",
-      );
+      throw new Error("Unable to read the selected image.");
     }
-
     const blob = await imageResponse.blob();
-
-    const file = new File(
-      [blob],
-      filename,
-      {
-        type: mimeType,
-      },
-    );
-
-    formData.append("image", file);
+    formData.append("image", new File([blob], filename, { type: mimeType }));
   } else {
-    // ------------------------------------------------
-    // ANDROID / IOS
-    // ------------------------------------------------
-
-    formData.append(
-      "image",
-      {
-        uri,
-        name: filename,
-        type: mimeType,
-      } as any,
-    );
+    // React Native FormData requires the picker URI descriptor. Do not set
+    // Content-Type here: fetch adds the multipart boundary for this request.
+    formData.append("image", { uri, name: filename, type: mimeType } as any);
   }
 
   const expectedUserId = profileUserId || await getAuthenticatedUserId();
+  const uploadTimeoutMs = 60_000;
 
   return uploadProfileImageWithRecovery(
-    () => fetch(`${API_BASE_URL}/api/auth/profile-image`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-      body: formData,
-    }),
+    async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), uploadTimeoutMs);
+      try {
+        return await fetch(API_BASE_URL + "/api/auth/profile-image", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token },
+          body: formData,
+          signal: controller.signal,
+        });
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") {
+          throw new Error("The image upload timed out. Check your connection and try again.");
+        }
+        throw new Error("A network error interrupted the image upload. Check your connection and API availability, then try again.");
+      } finally {
+        clearTimeout(timeout);
+      }
+    },
     async (sessionToken) => {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10_000);
       try {
         return await authenticatedRequestWithToken(
-          `${API_BASE_URL}/api/auth/me`,
+          API_BASE_URL + "/api/auth/me",
           sessionToken,
           { method: "GET", signal: controller.signal },
         );

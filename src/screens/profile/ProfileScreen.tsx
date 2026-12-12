@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -230,6 +230,8 @@ export default function ProfileScreen({
   };
 
   const gpsStartingRef = useRef(false);
+  const locationUpdateInFlightRef = useRef(false);
+  const locationIssueShownRef = useRef(false);
 
   const stopLocationSharing = useCallback(() => {
     if (locationSubscriptionRef.current) {
@@ -240,11 +242,17 @@ export default function ProfileScreen({
 
   const sendLocationToServer = useCallback(
     async (location: Location.LocationObject) => {
-      const token = await getToken();
-
-      if (!token) {
-        throw new Error("Please log in again.");
+      const { latitude, longitude, accuracy } = location.coords;
+      if (
+        !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+        !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+        (accuracy !== null && accuracy !== undefined && (!Number.isFinite(accuracy) || accuracy < 0))
+      ) {
+        throw new Error("The phone returned an invalid location. Try again after checking GPS.");
       }
+
+      const token = await getToken();
+      if (!token) throw new Error("Please log in again.");
 
       const response = await fetch(`${API_BASE_URL}/api/location`, {
         method: "PUT",
@@ -253,11 +261,7 @@ export default function ProfileScreen({
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({
-          latitude: location.coords.latitude,
-          longitude: location.coords.longitude,
-          accuracy: location.coords.accuracy,
-        }),
+        body: JSON.stringify({ latitude, longitude, accuracy }),
       });
 
       const result = await response.json();
@@ -317,6 +321,7 @@ export default function ProfileScreen({
 
       try {
         gpsStartingRef.current = true;
+        locationIssueShownRef.current = false;
 
         const permission =
           await Location.requestForegroundPermissionsAsync();
@@ -347,26 +352,48 @@ export default function ProfileScreen({
               distanceInterval: 50,
             },
             async (location) => {
+              if (locationUpdateInFlightRef.current) return;
+              locationUpdateInFlightRef.current = true;
               try {
                 await sendLocationToServer(location);
               } catch (error) {
-                console.warn(
-                  "SmritiCare GPS update failed:",
-                  error
-                );
+                console.warn("SmritiCare GPS update failed:", error);
+                if (showErrors && !locationIssueShownRef.current) {
+                  locationIssueShownRef.current = true;
+                  showMessage("Location update failed", "Your sharing preference remains on, but the latest location could not be sent. Check your internet connection.");
+                }
+              } finally {
+                locationUpdateInFlightRef.current = false;
               }
+            },
+            (error) => {
+              console.warn("SmritiCare GPS provider error:", error.message);
+              if (error.code === Location.PositionError.SETTINGS_NOT_SATISFIED || error.code === Location.PositionError.PERMISSION_DENIED) {
+                stopLocationSharing();
+              }
+              if (!showErrors || locationIssueShownRef.current) return;
+              locationIssueShownRef.current = true;
+              const message = error.code === Location.PositionError.SETTINGS_NOT_SATISFIED
+                ? "Turn on Location in Android Settings, then return to SmritiCare to resume sharing."
+                : error.code === Location.PositionError.PERMISSION_DENIED
+                  ? "Allow SmritiCare to use location while the app is open."
+                  : "The phone could not get a location fix. Check GPS and try again.";
+              showMessage("Location unavailable", message);
             }
           );
 
         return true;
       } catch (error) {
         if (showErrors) {
-          showMessage(
-            "Unable to share location",
-            error instanceof Error
-              ? error.message
-              : "Unable to get or share your current location."
-          );
+          const code = (error as { code?: number } | null)?.code;
+          const message = code === Location.PositionError.SETTINGS_NOT_SATISFIED
+            ? "Turn on Location in Android Settings, then try sharing again."
+            : code === Location.PositionError.PERMISSION_DENIED
+              ? "Allow SmritiCare to use location while the app is open."
+              : error instanceof Error
+                ? error.message
+                : "Unable to get or share your current location.";
+          showMessage("Unable to share location", message);
         }
 
         return false;
@@ -374,7 +401,7 @@ export default function ProfileScreen({
         gpsStartingRef.current = false;
       }
     },
-    [sendLocationToServer]
+    [sendLocationToServer, stopLocationSharing]
   );
 
   const handleGpsSharingChange = useCallback(
@@ -757,11 +784,11 @@ export default function ProfileScreen({
     const subscription = AppState.addEventListener(
       "change",
       (nextState) => {
-        if (
-          nextState === "active" &&
-          profile.gpsSharing
-        ) {
+        if (nextState === "active" && profile.gpsSharing) {
           startLocationSharing(false);
+        } else if (nextState !== "active") {
+          // Location sharing is foreground-only; stop polling while the app is backgrounded.
+          stopLocationSharing();
         }
       }
     );
@@ -870,6 +897,8 @@ export default function ProfileScreen({
             ImagePicker.MediaTypeOptions.Images,
           allowsEditing: true,
           aspect: [1, 1],
+          maxWidth: 1024,
+          maxHeight: 1024,
           quality: 0.85,
         });
 
@@ -880,7 +909,7 @@ export default function ProfileScreen({
         return;
       }
 
-      await uploadPhoto(result.assets[0].uri);
+      await uploadPhoto(result.assets[0]);
     } catch (error) {
       showMessage(
         "Photo error",
@@ -908,6 +937,8 @@ export default function ProfileScreen({
         await ImagePicker.launchCameraAsync({
           allowsEditing: true,
           aspect: [1, 1],
+          maxWidth: 1024,
+          maxHeight: 1024,
           quality: 0.85,
         });
 
@@ -918,7 +949,7 @@ export default function ProfileScreen({
         return;
       }
 
-      await uploadPhoto(result.assets[0].uri);
+      await uploadPhoto(result.assets[0]);
     } catch (error) {
       showMessage(
         "Camera error",
@@ -929,11 +960,11 @@ export default function ProfileScreen({
     }
   };
 
-  const uploadPhoto = async (uri: string) => {
+  const uploadPhoto = async (asset: ImagePicker.PickedImageAsset) => {
     try {
       setUploadingPhoto(true);
 
-      const imageUrl = await uploadProfileImage(uri, profile?.id);
+      const imageUrl = await uploadProfileImage(asset, profile?.id);
 
       const updated = await updateMyProfile({
         profileImageUrl: imageUrl,
