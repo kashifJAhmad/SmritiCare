@@ -87,8 +87,8 @@ android {
         applicationId "com.kashif00.SmritiCare"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 5
-        versionName "1.4"
+        versionCode 7
+        versionName "1.5.1"
     }
     signingConfigs {
         debug {

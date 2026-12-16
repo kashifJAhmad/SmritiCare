@@ -71,7 +71,7 @@ function cachedResponse(entry: CachedApiResponse): Response {
     ok: entry.status >= 200 && entry.status < 300,
     status: entry.status,
     statusText: 'Offline cache',
-    headers: { get: (name: string) => name.toLowerCase() === 'x-smriticcare-cache' ? 'hit' : null } as any,
+    headers: { get: (name: string) => name.toLowerCase() === 'x-smriticcare-cache' ? 'hit' : name.toLowerCase() === 'content-type' ? 'application/json' : null } as any,
     json: async () => JSON.parse(body),
     text: async () => body,
     clone: () => cachedResponse(entry),

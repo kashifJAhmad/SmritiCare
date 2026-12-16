@@ -16,6 +16,8 @@ import { API_BASE_URL } from "../../constants/api";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { getToken } from "../../services/authStorage";
 import { apiFetch } from "../../services/offlineApi";
+import { readApiJson } from "../../services/apiResponse";
+import { loadCaregiverCognitiveSections, type CognitiveRecord, type GameRecord, type CaregiverAssessmentRecord, type CaregiverAuditRecord } from "../../services/caregiverCognitiveApi";
 
 const COLORS = {
   background: "#F4FAFF",
@@ -69,25 +71,7 @@ type ConnectedPatient = {
   patient?: { id: string; fullName: string; age?: number | null };
 };
 
-type CognitiveRecord = {
-  id: string;
-  score: number;
-  memory?: number | null;
-  attention?: number | null;
-  reaction?: number | null;
-  recordedAt: string;
-};
-
-type GameRecord = {
-  id: string;
-  score: number;
-  duration?: number | null;
-  playedAt: string;
-  game?: { name?: string };
-};
-
-type CaregiverAssessmentRecord = { id: string; score: number | null; category: string; notes: string | null; reason: string; recordedAt: string };
-type CaregiverAuditRecord = { id: string; recordType: string; reason: string; createdAt: string };
+type ApiBody<T> = { success?: boolean; message?: string } & T;
 
 const filterOptions = ["7 Days", "30 Days", "All-Time"];
 
@@ -109,6 +93,10 @@ export default function CognitiveProgressScreen({
   const [gameResults, setGameResults] = useState<GameRecord[]>([]);
   const [loadingProgress, setLoadingProgress] = useState(true);
   const [progressError, setProgressError] = useState<string | null>(null);
+  const [scoresError, setScoresError] = useState<string | null>(null);
+  const [gameResultsError, setGameResultsError] = useState<string | null>(null);
+  const [assessmentsError, setAssessmentsError] = useState<string | null>(null);
+  const [auditError, setAuditError] = useState<string | null>(null);
   const [assessments, setAssessments] = useState<CaregiverAssessmentRecord[]>([]);
   const [assessmentAudit, setAssessmentAudit] = useState<CaregiverAuditRecord[]>([]);
   const [assessmentModalVisible, setAssessmentModalVisible] = useState(false);
@@ -131,8 +119,8 @@ export default function CognitiveProgressScreen({
       const patientResponse = await apiFetch(`${API_BASE_URL}/api/caregiver-connections/patients`, {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       });
-      const patientBody = await patientResponse.json();
-      if (!patientResponse.ok || !patientBody.success) throw new Error(patientBody.message || "Unable to load connected patients.");
+      const patientBody = await readApiJson<ApiBody<{ patients?: ConnectedPatient[] }>>(patientResponse, "Unable to load connected patients.");
+      if (!patientBody.success) throw new Error(patientBody.message || "Unable to load connected patients.");
       const connected = Array.isArray(patientBody.patients) ? patientBody.patients as ConnectedPatient[] : [];
       setPatients(connected);
       const selected = connected.find((item) => item.patientId === selectedPatientId || item.patient?.id === selectedPatientId) || connected[0];
@@ -142,6 +130,10 @@ export default function CognitiveProgressScreen({
         setGameResults([]);
         setAssessments([]);
         setAssessmentAudit([]);
+        setScoresError(null);
+        setGameResultsError(null);
+        setAssessmentsError(null);
+        setAuditError(null);
         setProgressError(null);
         return;
       }
@@ -149,25 +141,24 @@ export default function CognitiveProgressScreen({
       if (!patientId) throw new Error("The connected patient record is incomplete.");
       if (patientId !== selectedPatientId) setSelectedPatientId(patientId);
 
-      const [scoresResponse, gamesResponse, assessmentsResponse, auditResponse] = await Promise.all([
-        apiFetch(`${API_BASE_URL}/api/games/patient/${encodeURIComponent(patientId)}/cognitive-scores`, {
+      const { scores: scoresResult, gameResults: gamesResult, assessments: assessmentsResult, audit: auditResult } = await loadCaregiverCognitiveSections({
+        scores: apiFetch(`${API_BASE_URL}/api/games/patient/${encodeURIComponent(patientId)}/cognitive-scores`, {
           headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         }),
-        apiFetch(`${API_BASE_URL}/api/games/patient/${encodeURIComponent(patientId)}/results`, {
+        gameResults: apiFetch(`${API_BASE_URL}/api/games/patient/${encodeURIComponent(patientId)}/results`, {
           headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         }),
-        apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/assessments`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }),
-        apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/assessment-audit`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }),
-      ]);
-      const [scoresBody, gamesBody, assessmentsBody, auditBody] = await Promise.all([scoresResponse.json(), gamesResponse.json(), assessmentsResponse.json(), auditResponse.json()]);
-      if (!scoresResponse.ok || !scoresBody.success) throw new Error(scoresBody.message || "Unable to load cognitive scores. Check that patient sharing is enabled.");
-      if (!gamesResponse.ok || !gamesBody.success) throw new Error(gamesBody.message || "Unable to load completed game activities.");
-      if (!assessmentsResponse.ok || !assessmentsBody.success) throw new Error(assessmentsBody.message || "Unable to load caregiver assessments.");
-      if (!auditResponse.ok || !auditBody.success) throw new Error(auditBody.message || "Unable to load assessment audit history.");
-      setScores(Array.isArray(scoresBody.scores) ? scoresBody.scores : []);
-      setGameResults(Array.isArray(gamesBody.results) ? gamesBody.results : []);
-      setAssessments(Array.isArray(assessmentsBody.assessments) ? assessmentsBody.assessments : []);
-      setAssessmentAudit(Array.isArray(auditBody.audit) ? auditBody.audit : []);
+        assessments: apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/assessments`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }),
+        audit: apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/assessment-audit`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }),
+      });
+      setScores(scoresResult.body && Array.isArray(scoresResult.body.scores) ? scoresResult.body.scores : []);
+      setScoresError(scoresResult.error);
+      setGameResults(gamesResult.body && Array.isArray(gamesResult.body.results) ? gamesResult.body.results : []);
+      setGameResultsError(gamesResult.error);
+      setAssessments(assessmentsResult.body && Array.isArray(assessmentsResult.body.assessments) ? assessmentsResult.body.assessments : []);
+      setAssessmentsError(assessmentsResult.error);
+      setAssessmentAudit(auditResult.body && Array.isArray(auditResult.body.audit) ? auditResult.body.audit : []);
+      setAuditError(auditResult.error);
       setProgressError(null);
     } catch (error) {
       setProgressError(error instanceof Error ? error.message : "Unable to load patient progress.");
@@ -471,12 +462,12 @@ export default function CognitiveProgressScreen({
                 />
 
                 <Text style={styles.doingGreat}>
-                  {latestScore ? "Latest practice" : "No score yet"}
+                  {latestScore ? "Latest practice" : scoresError ? "Score unavailable" : "No score yet"}
                 </Text>
               </View>
 
               <Text style={styles.descriptionText}>
-                {latestScore ? "This is a game-practice score, not a medical assessment." : "A score will appear after the patient completes a supported game."}
+                {latestScore ? "This is a game-practice score, not a medical assessment." : scoresError || "A score will appear after the patient completes a supported game."}
               </Text>
 
               <Text style={styles.weekComparison}>
@@ -537,13 +528,13 @@ export default function CognitiveProgressScreen({
               category={category}
             />
           ))}
-          {!scoreCategories.length ? <Text style={styles.categoryDescription}>No separate memory, attention, or reaction values have been recorded for this patient yet.</Text> : null}
+          {!scoreCategories.length ? <Text style={styles.categoryDescription}>{scoresError || "No separate memory, attention, or reaction values have been recorded for this patient yet."}</Text> : null}
         </View>
 
         <View style={styles.aiCard}>
           <Text style={styles.sectionLabel}>COMPLETED ACTIVITIES</Text>
           <Text style={styles.sectionTitle}>Recent game practice</Text>
-          {loadingProgress ? <ActivityIndicator color={COLORS.primary} /> : progressError ? <Text style={styles.categoryDescription}>{progressError}</Text> : !selectedPatient ? <Text style={styles.categoryDescription}>No connected patients are available.</Text> : visibleGameResults.length ? visibleGameResults.slice(0, 12).map((result) => (
+          {loadingProgress ? <ActivityIndicator color={COLORS.primary} /> : progressError ? <Text style={styles.categoryDescription}>{progressError}</Text> : gameResultsError ? <Text style={styles.categoryDescription}>{gameResultsError}</Text> : !selectedPatient ? <Text style={styles.categoryDescription}>No connected patients are available.</Text> : visibleGameResults.length ? visibleGameResults.slice(0, 12).map((result) => (
             <View key={result.id} style={styles.categoryCard}>
               <Text style={styles.categoryTitle}>{(result.game?.name || "Cognitive game").replace(/-/g, " ")}</Text>
               <Text style={styles.categoryDescription}>{result.score} points{result.duration ? ` · ${Math.round(result.duration / 60)} min` : ""} · {new Date(result.playedAt).toLocaleDateString()}</Text>
@@ -555,9 +546,11 @@ export default function CognitiveProgressScreen({
           <Text style={styles.sectionLabel}>SEPARATE CAREGIVER RECORDS</Text>
           <Text style={styles.sectionTitle}>Caregiver assessments</Text>
           <Text style={styles.categoryDescription}>These do not change the patient's original game results and are not a clinical diagnosis.</Text>
+          {assessmentsError ? <Text style={styles.categoryDescription}>{assessmentsError}</Text> : null}
           <Pressable onPress={() => beginAssessment()} style={({ pressed }) => [styles.primaryButton, pressed && styles.buttonPressed]}><MaterialIcons name="add" size={22} color={COLORS.onPrimary} /><Text style={styles.primaryButtonText}>Add assessment</Text></Pressable>
           {assessments.map((record) => <View key={record.id} style={styles.categoryCard}><Text style={styles.categoryTitle}>{record.category}{record.score === null ? "" : ` · ${record.score}/100`}</Text>{record.notes ? <Text style={styles.categoryDescription}>{record.notes}</Text> : null}<Text style={styles.categoryDescription}>{record.reason} · {new Date(record.recordedAt).toLocaleDateString()}</Text><Pressable onPress={() => beginAssessment(record)} accessibilityRole="button"><Text style={{ color: COLORS.primary, fontWeight: "700", paddingTop: 8 }}>Correct (adds audit record)</Text></Pressable></View>)}
           <Text style={[styles.sectionLabel, { marginTop: 16 }]}>AUDIT HISTORY</Text>
+          {auditError ? <Text style={styles.categoryDescription}>{auditError}</Text> : null}
           {assessmentAudit.length ? assessmentAudit.map((item) => <Text key={item.id} style={styles.categoryDescription}>{item.recordType.replace(/_/g, " ")} · {item.reason} · {new Date(item.createdAt).toLocaleString()}</Text>) : <Text style={styles.categoryDescription}>No assessment changes recorded.</Text>}
         </View>
         {/* ============================================================ */}

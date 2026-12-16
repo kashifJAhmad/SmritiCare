@@ -63,3 +63,6 @@ ios/*.xcworkspace/xcuserdata/
 
 # Local/editor backup files
 *.bak
+
+# APKs are release artifacts and must not be committed
+*.apk

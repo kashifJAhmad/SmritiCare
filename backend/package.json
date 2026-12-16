@@ -11,7 +11,7 @@
     "migrate:staging": "node scripts/run-staging-migrate.cjs",
     "test:staging-config": "node tests/stagingPreflight.test.cjs",
     "cleanup:location-history": "node dist/scripts/purge-location-history.js",
-    "test": "npm run build && node tests/storage.service.test.cjs && node tests/memoryDeletion.service.test.cjs && node tests/profileImage.service.test.cjs && node tests/cors.test.cjs && node tests/syncOwnership.test.cjs && node tests/caregiverEcosystem.test.cjs && node tests/stagingPreflight.test.cjs"
+    "test": "npm run build && node tests/storage.service.test.cjs && node tests/memoryDeletion.service.test.cjs && node tests/profileImage.service.test.cjs && node tests/cors.test.cjs && node tests/syncOwnership.test.cjs && node tests/caregiverEcosystem.test.cjs && node tests/gameCaregiverResults.test.cjs && node tests/stagingPreflight.test.cjs"
   },
   "keywords": [],
   "author": "",

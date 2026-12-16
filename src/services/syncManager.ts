@@ -25,6 +25,7 @@ type SyncListener = (state: SyncState, pendingCount: number) => void;
 
 class SyncManager {
   private isSyncing: boolean = false;
+  private syncRequestedWhileBusy: boolean = false;
   private currentUserId: string | null = null;
   private listeners: Set<SyncListener> = new Set();
   private lastSyncTimestamp: string | null = null;
@@ -105,7 +106,10 @@ class SyncManager {
    * Triggers background synchronization.
    */
   public async triggerSync(forceRetry = false): Promise<void> {
-    if (this.isSyncing) return;
+    if (this.isSyncing) {
+      this.syncRequestedWhileBusy = true;
+      return;
+    }
     if (!this.currentUserId) {
       await this.notifyListeners();
       return;
@@ -139,6 +143,10 @@ class SyncManager {
     } finally {
       this.isSyncing = false;
       await this.notifyListeners();
+      if (this.syncRequestedWhileBusy) {
+        this.syncRequestedWhileBusy = false;
+        void this.triggerSync(forceRetry);
+      }
     }
   }
 

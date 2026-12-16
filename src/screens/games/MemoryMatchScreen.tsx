@@ -8,8 +8,7 @@ import {
   View,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { saveGameResultLocally, saveCognitiveScoreLocally } from '../../database/repositories/gameRepository';
-import { syncManager } from '../../services/syncManager';
+import { saveGameCompletion } from '../../services/gameCompletion';
 
 /* ====================================================
    COLORS — matches existing game palette
@@ -309,25 +308,20 @@ export default function MemoryMatchScreen({
       );
       const targetUserId = userId || 'patient_local';
 
-      saveGameResultLocally({
+      saveGameCompletion(
+        {
         userId: targetUserId,
         gameName: 'memory-match',
         score: finalScore,
-      }).catch((err) =>
-        console.warn('Failed saving game result locally:', err),
-      );
-
-      saveCognitiveScoreLocally({
+        },
+        {
         userId: targetUserId,
         score: percentage,
         // This is a game-derived practice score, not a clinical assessment.
         memory: percentage,
         attention: percentage,
-      }).catch((err) =>
-        console.warn('Failed saving cognitive score locally:', err),
-      );
-
-      syncManager.triggerSync().catch(() => {});
+        },
+      ).catch((err) => console.warn('Failed saving game completion locally:', err));
     }
   }, [gameFinished, completedScore, userId]);
 

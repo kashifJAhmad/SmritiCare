@@ -8,8 +8,7 @@ import {
   View,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { saveGameResultLocally, saveCognitiveScoreLocally } from '../../database/repositories/gameRepository';
-import { syncManager } from '../../services/syncManager';
+import { saveGameCompletion } from '../../services/gameCompletion';
 
 const COLORS = {
   background: '#F4FAFF',
@@ -185,21 +184,20 @@ export default function ColorSequenceScreen({
       const percentage = Math.min(100, Math.max(0, Math.round((finalScore / maxScore) * 100)));
       const targetUserId = userId || 'patient_local';
 
-      saveGameResultLocally({
+      saveGameCompletion(
+        {
         userId: targetUserId,
         gameName: 'color-sequence',
         score: finalScore,
-      }).catch((err) => console.warn('Failed saving game result locally:', err));
-
-      saveCognitiveScoreLocally({
+        },
+        {
         userId: targetUserId,
         score: percentage,
         memory: Math.min(100, Math.round(percentage * 1.1)),
         attention: percentage,
         reaction: 92,
-      }).catch((err) => console.warn('Failed saving cognitive score locally:', err));
-
-      syncManager.triggerSync().catch(() => {});
+        },
+      ).catch((err) => console.warn('Failed saving game completion locally:', err));
     }
   }, [gameFinished, completedScore, userId]);
 
