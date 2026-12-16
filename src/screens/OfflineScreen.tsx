@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { syncManager, SyncState } from "../services/syncManager";
 
 const COLORS = {
   background: "#FCF9F8",
@@ -115,6 +116,22 @@ export default function OfflineModeScreen({
   onHome,
 }: OfflineModeScreenProps) {
   const insets = useSafeAreaInsets();
+  const [syncState, setSyncState] = useState<SyncState>("OFFLINE");
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => syncManager.subscribe((state, count) => {
+    setSyncState(state);
+    setPendingCount(count);
+  }), []);
+
+  const isOffline = syncState === "OFFLINE";
+  const syncDescription = isOffline
+    ? "No internet connection. Your supported activities stay saved on this device."
+    : syncState === "SYNCING"
+      ? "Sending saved changes and downloading updates…"
+      : pendingCount > 0
+        ? `${pendingCount} saved ${pendingCount === 1 ? "change is" : "changes are"} waiting to sync.`
+        : "You are connected and your saved changes are synced.";
 
   return (
     <View style={styles.screen}>
@@ -171,14 +188,14 @@ export default function OfflineModeScreen({
         <View style={styles.connectivityBanner}>
           <View style={styles.connectivityIcon}>
             <MaterialIcons
-              name="wifi-off"
+            name={isOffline ? "wifi-off" : syncState === "SYNCING" ? "sync" : "wifi"}
               size={30}
               color={COLORS.onSurfaceVariant}
             />
           </View>
 
           <Text style={styles.connectivityText}>
-            Offline - Activities are being saved locally.
+            {syncDescription}
           </Text>
         </View>
 
@@ -189,22 +206,36 @@ export default function OfflineModeScreen({
           <FeatureStatus
             icon="sports-esports"
             title="Games"
-            status="Available"
+            status="All games can be played offline"
             available
           />
 
           <FeatureStatus
             icon="notifications-active"
             title="Reminders"
-            status="Working"
+            status="Tasks are saved locally; alerts need permission"
+            available
+          />
+
+          <FeatureStatus
+            icon="collections-bookmark"
+            title="Memories"
+            status="Text memories offline; photo and voice upload needs internet"
+            available
+          />
+
+          <FeatureStatus
+            icon="people-alt"
+            title="Care team and saved records"
+            status="Previously loaded information is available offline; remote caregiver changes need internet"
             available
           />
 
           <FeatureStatus
             icon="cloud-sync"
-            title="Sync"
-            status="Pending"
-            available={false}
+            title="Cloud sync"
+            status={isOffline ? "Waiting for internet" : syncState === "SYNCING" ? "Syncing now" : pendingCount ? `${pendingCount} changes waiting` : "Up to date"}
+            available={!isOffline && pendingCount === 0 && syncState !== "SYNCING"}
           />
         </View>
 
@@ -216,21 +247,18 @@ export default function OfflineModeScreen({
             </Text>
 
             <View style={styles.itemBadge}>
-              <Text style={styles.itemBadgeText}>4 items</Text>
+              <Text style={styles.itemBadgeText}>{pendingCount} {pendingCount === 1 ? "change" : "changes"}</Text>
             </View>
           </View>
 
-          <View
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityLabel="Progress: 0 out of 4 synced"
-            style={styles.progressTrack}
-          >
-            <View style={styles.progressFill} />
-          </View>
-
           <Text style={styles.syncWaitingText}>
-            Waiting for connection...
+            {syncState === "SYNCING"
+              ? "Keep SmritiCare open while sync finishes."
+              : pendingCount === 0
+              ? "No queued changes. New game scores, tasks, text memories, and profile edits are saved on this device."
+              : isOffline
+                ? "They will sync automatically when internet returns."
+                : "Sync is waiting to retry. Tap Try Sync when the connection is stable."}
           </Text>
         </View>
 
@@ -246,9 +274,7 @@ export default function OfflineModeScreen({
           />
 
           <Text style={styles.infoText}>
-            Your activities will sync automatically when you
-            reconnect to the internet. No manual action is
-            needed.
+            Games, tasks, text memories, profile edits, alert status, and scores can be used offline and sync where supported. Previously loaded care-team information is read-only offline. AI help, caregiver connections, live location sharing, emergency alert delivery, and photo or voice uploads need internet.
           </Text>
         </View>
 
@@ -256,17 +282,27 @@ export default function OfflineModeScreen({
 
         {/* Action Buttons */}
         <View style={styles.actions}>
-          <View style={styles.disabledSyncButton}>
+          <Pressable
+            onPress={() => syncManager.triggerSync(true)}
+            disabled={isOffline || syncState === "SYNCING"}
+            style={({ pressed }) => [
+              styles.manualSyncButton,
+              (isOffline || syncState === "SYNCING") && styles.manualSyncDisabled,
+              pressed && !isOffline && styles.pressedButton,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Try to sync saved changes now"
+          >
             <MaterialIcons
               name="sync"
               size={24}
-              color={COLORS.onSurfaceVariant}
+              color={isOffline ? COLORS.onSurfaceVariant : COLORS.onPrimary}
             />
 
-            <Text style={styles.disabledSyncText}>
-              Manual Sync
+            <Text style={[styles.disabledSyncText, !isOffline && styles.manualSyncText]}>
+              {isOffline ? "Sync when connected" : syncState === "SYNCING" ? "Syncing…" : "Try Sync"}
             </Text>
-          </View>
+          </Pressable>
 
           <Pressable
             onPress={onHome}
@@ -574,16 +610,20 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
 
-  disabledSyncButton: {
+  manualSyncButton: {
     width: "100%",
     minHeight: 56,
     borderRadius: 12,
-    backgroundColor: COLORS.surfaceVariant,
+    backgroundColor: COLORS.primary,
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
     gap: 12,
-    opacity: 0.5,
+  },
+
+  manualSyncDisabled: {
+    backgroundColor: COLORS.surfaceVariant,
+    opacity: 0.75,
   },
 
   disabledSyncText: {
@@ -591,6 +631,10 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     fontWeight: "600",
+  },
+
+  manualSyncText: {
+    color: COLORS.onPrimary,
   },
 
   homeButton: {

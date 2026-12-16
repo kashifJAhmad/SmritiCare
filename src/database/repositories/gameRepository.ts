@@ -157,6 +157,48 @@ export async function getLocalGameResults(userId: string): Promise<LocalGameResu
   return rows as LocalGameResult[];
 }
 
+/** Cache game results pulled from the server, preserving unsynced local rows. */
+export async function upsertServerGameResults(userId: string, results: any[]): Promise<void> {
+  const db = await getDatabase();
+  for (const result of results) {
+    if (!result?.id) continue;
+    const existing = await db.getFirstAsync<{ syncStatus: string; userId: string }>(
+      `SELECT sync_status as syncStatus, user_id as userId FROM local_game_results WHERE id = ?`,
+      result.id,
+    );
+    if (existing && existing.userId !== userId) continue;
+    if (existing?.syncStatus === 'PENDING') continue;
+
+    const playedAt = result.playedAt
+      ? new Date(result.playedAt).toISOString()
+      : new Date().toISOString();
+    const createdAt = result.createdAt
+      ? new Date(result.createdAt).toISOString()
+      : playedAt;
+    const gameName = result.game?.name || result.gameName || result.gameId || 'Game';
+
+    await db.runAsync(
+      `INSERT INTO local_game_results (id, user_id, game_id, game_name, score, duration, played_at, sync_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'SYNCED', ?)
+       ON CONFLICT(id) DO UPDATE SET
+         game_id = excluded.game_id,
+         game_name = excluded.game_name,
+         score = excluded.score,
+         duration = excluded.duration,
+         played_at = excluded.played_at,
+         sync_status = 'SYNCED'`,
+      result.id,
+      userId,
+      result.gameId ?? result.game?.id ?? null,
+      String(gameName),
+      Number(result.score) || 0,
+      result.duration ?? null,
+      playedAt,
+      createdAt,
+    );
+  }
+}
+
 /**
  * Get all local cognitive scores for a user.
  */
@@ -170,6 +212,47 @@ export async function getLocalCognitiveScores(userId: string): Promise<LocalCogn
     userId
   );
   return rows as LocalCognitiveScore[];
+}
+
+/** Cache cognitive practice scores pulled from the server. */
+export async function upsertServerCognitiveScores(userId: string, scores: any[]): Promise<void> {
+  const db = await getDatabase();
+  for (const score of scores) {
+    if (!score?.id) continue;
+    const existing = await db.getFirstAsync<{ syncStatus: string; userId: string }>(
+      `SELECT sync_status as syncStatus, user_id as userId FROM local_cognitive_scores WHERE id = ?`,
+      score.id,
+    );
+    if (existing && existing.userId !== userId) continue;
+    if (existing?.syncStatus === 'PENDING') continue;
+
+    const recordedAt = score.recordedAt
+      ? new Date(score.recordedAt).toISOString()
+      : new Date().toISOString();
+    const createdAt = score.createdAt
+      ? new Date(score.createdAt).toISOString()
+      : recordedAt;
+
+    await db.runAsync(
+      `INSERT INTO local_cognitive_scores (id, user_id, score, memory, attention, reaction, recorded_at, sync_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'SYNCED', ?)
+       ON CONFLICT(id) DO UPDATE SET
+         score = excluded.score,
+         memory = excluded.memory,
+         attention = excluded.attention,
+         reaction = excluded.reaction,
+         recorded_at = excluded.recorded_at,
+         sync_status = 'SYNCED'`,
+      score.id,
+      userId,
+      Number(score.score) || 0,
+      score.memory ?? null,
+      score.attention ?? null,
+      score.reaction ?? null,
+      recordedAt,
+      createdAt,
+    );
+  }
 }
 
 /**

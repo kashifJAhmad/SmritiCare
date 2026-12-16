@@ -188,18 +188,15 @@ export async function resolveAlertLocally(userId: string, alertId: string): Prom
 export async function upsertServerAlerts(alerts: any[]): Promise<void> {
   const db = await getDatabase();
   for (const a of alerts) {
-    const existing = await db.getFirstAsync(
-      `SELECT sync_status as syncStatus, updated_at as updatedAt FROM local_alerts WHERE id = ?`,
+    const existing = await db.getFirstAsync<{ syncStatus: string; updatedAt: string; patientId: string; caregiverId: string }>(
+      `SELECT sync_status as syncStatus, updated_at as updatedAt, patient_id as patientId, caregiver_id as caregiverId FROM local_alerts WHERE id = ?`,
       a.id
     );
+    if (existing && (existing.patientId !== a.patientId || existing.caregiverId !== a.caregiverId)) continue;
 
-    // If local has pending changes and is newer, keep local pending version
+    // A failed push must not let the pull overwrite queued local changes.
     if (existing && existing.syncStatus === 'PENDING') {
-      const localUpdated = new Date(existing.updatedAt).getTime();
-      const serverUpdated = new Date(a.updatedAt || a.createdAt).getTime();
-      if (localUpdated >= serverUpdated) {
-        continue;
-      }
+      continue;
     }
 
     await db.runAsync(

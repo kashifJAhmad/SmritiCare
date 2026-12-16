@@ -2,6 +2,7 @@ import { prisma } from "../config/database";
 import * as gameService from "./game.service";
 import { normalizeProfileImageReference, serializeMemoriesMedia, serializeProfileImageUser } from "./storage.service";
 import { deleteMemoryWithMedia } from "./memoryDeletion.service";
+import { upsertAlert } from "./alert.service";
 
 export type SyncOperation = "CREATE" | "UPDATE" | "DELETE";
 export type SyncEntityType =
@@ -30,6 +31,20 @@ export type SyncItemResult = {
   error?: string;
 };
 
+/** Refuse to let an offline client update another account's record by ID. */
+async function assertRecordOwner(
+  model: { findUnique: (args: any) => Promise<any> },
+  entityId: string,
+  userId: string,
+  entityName: string,
+) {
+  const existing = await model.findUnique({ where: { id: entityId }, select: { userId: true } });
+  if (existing && existing.userId !== userId) {
+    throw new Error(`This ${entityName} belongs to another account.`);
+  }
+  return Boolean(existing);
+}
+
 /**
  * Process a batch of sync items from a client in a safe, idempotent manner.
  */
@@ -45,17 +60,21 @@ export async function processSyncPush(
 
       switch (item.entityType) {
         case "GAME_RESULT": {
+          const exists = await assertRecordOwner(prisma.gameResult, item.entityId, userId, "game result");
           const gameId = payload.gameId || payload.gameName || "guess-food";
           const game = await gameService.getOrCreateGame(gameId);
           const playedAt = payload.playedAt ? new Date(payload.playedAt) : new Date();
 
-          const record = await prisma.gameResult.upsert({
+          const record = exists
+            ? await prisma.gameResult.update({
             where: { id: item.entityId },
-            update: {
+            data: {
               score: payload.score,
               duration: payload.duration ?? null,
             },
-            create: {
+          })
+            : await prisma.gameResult.create({
+            data: {
               id: item.entityId,
               userId,
               gameId: game.id,
@@ -76,17 +95,21 @@ export async function processSyncPush(
         }
 
         case "COGNITIVE_SCORE": {
+          const exists = await assertRecordOwner(prisma.cognitiveScore, item.entityId, userId, "cognitive score");
           const recordedAt = payload.recordedAt ? new Date(payload.recordedAt) : new Date();
 
-          const record = await prisma.cognitiveScore.upsert({
+          const record = exists
+            ? await prisma.cognitiveScore.update({
             where: { id: item.entityId },
-            update: {
+            data: {
               score: payload.score,
               memory: payload.memory ?? null,
               attention: payload.attention ?? null,
               reaction: payload.reaction ?? null,
             },
-            create: {
+          })
+            : await prisma.cognitiveScore.create({
+            data: {
               id: item.entityId,
               userId,
               score: payload.score,
@@ -166,13 +189,15 @@ export async function processSyncPush(
               status: "SUCCESS",
             });
           } else {
+            const exists = await assertRecordOwner(prisma.task, item.entityId, userId, "task");
             const scheduledAt = payload.scheduledAt
               ? new Date(payload.scheduledAt)
               : new Date();
 
-            const task = await prisma.task.upsert({
+            const task = exists
+              ? await prisma.task.update({
               where: { id: item.entityId },
-              update: {
+              data: {
                 title: payload.title,
                 description: payload.description ?? null,
                 category: payload.category ?? null,
@@ -181,7 +206,9 @@ export async function processSyncPush(
                 reminderEnabled: payload.reminderEnabled !== undefined ? Boolean(payload.reminderEnabled) : true,
                 repeatType: payload.repeatType || "NONE",
               },
-              create: {
+            })
+              : await prisma.task.create({
+              data: {
                 id: item.entityId,
                 userId,
                 title: payload.title || "Untitled Task",
@@ -277,26 +304,27 @@ export async function processSyncPush(
               updateData.resolvedAt = new Date();
             }
 
-            const alert = await prisma.alert.upsert({
-              where: { id: item.entityId },
-              update: updateData,
-              create: {
-                id: item.entityId,
-                patientId: payload.patientId || userId,
-                caregiverId: payload.caregiverId || userId,
-                category: payload.category || "general",
-                typeLabel: payload.typeLabel || "Alert",
-                title: payload.title || "Alert",
-                description: payload.description || "",
-                badge: payload.badge || "Alert",
-                status,
-                sourceType: payload.sourceType || "TASK",
-                sourceId: payload.sourceId ?? null,
-                acknowledgedAt: updateData.acknowledgedAt ?? null,
-                resolvedAt: updateData.resolvedAt ?? null,
-                createdAt: payload.createdAt ? new Date(payload.createdAt) : new Date(),
-              },
+            const alert = await upsertAlert(userId, {
+              id: item.entityId,
+              patientId: payload.patientId || userId,
+              caregiverId: payload.caregiverId || userId,
+              category: payload.category || "general",
+              typeLabel: payload.typeLabel || "Alert",
+              title: payload.title || "Alert",
+              description: payload.description || "",
+              badge: payload.badge || "Alert",
+              status: status as any,
+              sourceType: payload.sourceType,
+              sourceId: payload.sourceId ?? null,
+              createdAt: payload.createdAt ? new Date(payload.createdAt) : new Date(),
             });
+
+            if (Object.keys(updateData).some((key) => key === "acknowledgedAt" || key === "resolvedAt")) {
+              await prisma.alert.update({ where: { id: alert.id }, data: {
+                ...(updateData.acknowledgedAt !== undefined ? { acknowledgedAt: updateData.acknowledgedAt } : {}),
+                ...(updateData.resolvedAt !== undefined ? { resolvedAt: updateData.resolvedAt } : {}),
+              } });
+            }
 
             results.push({
               id: item.id,

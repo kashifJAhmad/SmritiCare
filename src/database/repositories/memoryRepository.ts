@@ -168,6 +168,14 @@ export async function deleteMemoryLocally(userId: string, id: string): Promise<v
 export async function upsertServerMemories(userId: string, memories: any[]): Promise<void> {
   const db = await getDatabase();
   for (const m of memories) {
+    const existing = await db.getFirstAsync<{ syncStatus: string; userId: string }>(
+      `SELECT sync_status as syncStatus, user_id as userId FROM local_memories WHERE id = ?`,
+      m.id,
+    );
+    if (existing && existing.userId !== userId) continue;
+    // Keep pending local edits and deletes intact if the server push failed.
+    if (existing?.syncStatus === 'PENDING') continue;
+
     await db.runAsync(
       `INSERT INTO local_memories (id, user_id, title, description, category, image_url, audio_url, type, sync_status, is_deleted, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED', 0, ?, ?)

@@ -1,3 +1,4 @@
+import { apiFetch } from '../../services/offlineApi';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -256,7 +257,7 @@ export default function ProfileScreen({
       const token = await getToken();
       if (!token) throw new Error("Please log in again.");
 
-      const response = await fetch(`${API_BASE_URL}/api/location`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/location`, {
         method: "PUT",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -284,7 +285,7 @@ export default function ProfileScreen({
       throw new Error("Please log in again.");
     }
 
-    const response = await fetch(`${API_BASE_URL}/api/location`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/location`, {
       method: "DELETE",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -542,7 +543,7 @@ export default function ProfileScreen({
           return;
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/caregiver-connections/caregiver`,
           {
             method: "GET",
@@ -609,7 +610,7 @@ export default function ProfileScreen({
           throw new Error("Please log in again.");
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/caregiver-connections/patient-code`,
           {
             headers: {
@@ -684,7 +685,7 @@ export default function ProfileScreen({
           return;
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/emergency-contacts`,
           {
             headers: {
@@ -1093,7 +1094,7 @@ export default function ProfileScreen({
         ? `${API_BASE_URL}/api/emergency-contacts/${editingContact.id}`
         : `${API_BASE_URL}/api/emergency-contacts`;
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: editingContact ? "PUT" : "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -1147,7 +1148,7 @@ export default function ProfileScreen({
             throw new Error("Please log in again.");
           }
 
-          const response = await fetch(
+          const response = await apiFetch(
             `${API_BASE_URL}/api/emergency-contacts/${contact.id}`,
             {
               method: "DELETE",

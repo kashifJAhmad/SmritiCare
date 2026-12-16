@@ -3,7 +3,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { syncManager, SyncState } from '../services/syncManager';
 
-export default function SyncStatusBadge() {
+export default function SyncStatusBadge({
+  onPress,
+  compact = false,
+}: { onPress?: () => void; compact?: boolean }) {
   const [syncState, setSyncState] = useState<SyncState>('SYNCED');
   const [pendingCount, setPendingCount] = useState<number>(0);
 
@@ -16,34 +19,38 @@ export default function SyncStatusBadge() {
   }, []);
 
   const handlePress = () => {
+    if (onPress) {
+      onPress();
+      return;
+    }
     syncManager.triggerSync();
   };
 
   // If online and fully synced with 0 pending items, show subtle indicator or synced pill
   if (syncState === 'SYNCED' && pendingCount === 0) {
     return (
-      <View style={styles.containerSynced}>
+      <Pressable onPress={handlePress} style={styles.containerSynced} accessibilityRole="button" accessibilityLabel="Open offline and sync status">
         <View style={styles.dotGreen} />
         <Text style={styles.textSynced}>Synced</Text>
-      </View>
+      </Pressable>
     );
   }
 
   if (syncState === 'SYNCING') {
     return (
-      <View style={styles.containerSyncing}>
+      <Pressable onPress={handlePress} style={styles.containerSyncing} accessibilityRole="button" accessibilityLabel="Open sync status">
         <MaterialIcons name="sync" size={14} color="#00629E" style={styles.spinIcon} />
-        <Text style={styles.textSyncing}>Syncing...</Text>
-      </View>
+        <Text style={styles.textSyncing}>{compact ? "Syncing" : "Syncing..."}</Text>
+      </Pressable>
     );
   }
 
   if (syncState === 'OFFLINE') {
     return (
-      <Pressable onPress={handlePress} style={styles.containerOffline}>
+      <Pressable onPress={handlePress} style={styles.containerOffline} accessibilityRole="button" accessibilityLabel="Open offline status">
         <View style={styles.dotOrange} />
         <Text style={styles.textOffline}>
-          Offline {pendingCount > 0 ? `(${pendingCount} queued)` : ''}
+          {compact ? `Offline${pendingCount > 0 ? ` ${pendingCount}` : ""}` : `Offline ${pendingCount > 0 ? `(${pendingCount} queued)` : ""}`}
         </Text>
       </Pressable>
     );
@@ -51,10 +58,10 @@ export default function SyncStatusBadge() {
 
   // Pending
   return (
-    <Pressable onPress={handlePress} style={styles.containerPending}>
+    <Pressable onPress={handlePress} style={styles.containerPending} accessibilityRole="button" accessibilityLabel="Open pending sync status">
       <MaterialIcons name="cloud-upload" size={14} color="#A86B00" />
       <Text style={styles.textPending}>
-        {pendingCount} pending • Tap to sync
+        {compact ? `${pendingCount} pending` : `${pendingCount} pending • Tap to sync`}
       </Text>
     </Pressable>
   );
@@ -64,7 +71,7 @@ const styles = StyleSheet.create({
   containerSynced: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
     backgroundColor: '#E2F3E0',
@@ -85,7 +92,7 @@ const styles = StyleSheet.create({
   containerSyncing: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
     backgroundColor: '#D7EEFF',
@@ -102,7 +109,7 @@ const styles = StyleSheet.create({
   containerOffline: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
     backgroundColor: '#FFF3CD',
@@ -123,7 +130,7 @@ const styles = StyleSheet.create({
   containerPending: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
     backgroundColor: '#FFF3CD',

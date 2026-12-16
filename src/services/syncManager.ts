@@ -8,10 +8,15 @@ import {
   markSyncItemProcessing,
   getPendingCount,
 } from '../database/repositories/syncQueueRepository';
-import { markGameResultSynced, markCognitiveScoreSynced } from '../database/repositories/gameRepository';
+import {
+  markGameResultSynced,
+  markCognitiveScoreSynced,
+  upsertServerGameResults,
+  upsertServerCognitiveScores,
+} from '../database/repositories/gameRepository';
 import { markMemorySynced, upsertServerMemories } from '../database/repositories/memoryRepository';
 import { markTaskSynced, upsertServerTasks } from '../database/repositories/taskRepository';
-import { saveLocalProfile } from '../database/repositories/profileRepository';
+import { markProfileSynced, saveServerProfile } from '../database/repositories/profileRepository';
 import { upsertServerAlerts, markAlertSynced } from '../database/repositories/alertRepository';
 import { resetStaleProcessingItems } from '../database/repositories/syncQueueRepository';
 
@@ -23,7 +28,7 @@ class SyncManager {
   private currentUserId: string | null = null;
   private listeners: Set<SyncListener> = new Set();
   private lastSyncTimestamp: string | null = null;
-  private syncTimeout: any = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.init();
@@ -41,8 +46,16 @@ class SyncManager {
   }
 
   public setUserId(userId: string | null) {
-    this.currentUserId = userId;
-    if (userId) {
+    const normalizedUserId = userId?.trim() || null;
+    if (this.currentUserId !== normalizedUserId) {
+      this.lastSyncTimestamp = null;
+    }
+    this.currentUserId = normalizedUserId;
+    if (!normalizedUserId && this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    if (normalizedUserId) {
       this.triggerSync();
     }
   }
@@ -56,7 +69,11 @@ class SyncManager {
   }
 
   private async notifyListeners(forcedState?: SyncState) {
-    const pending = await getPendingCount(this.currentUserId || undefined);
+    // Never expose or upload another account's queued work when the active
+    // authenticated user has not been established.
+    const pending = this.currentUserId
+      ? await getPendingCount(this.currentUserId)
+      : 0;
     let state: SyncState = forcedState || 'SYNCED';
 
     if (!forcedState) {
@@ -87,8 +104,12 @@ class SyncManager {
   /**
    * Triggers background synchronization.
    */
-  public async triggerSync(): Promise<void> {
+  public async triggerSync(forceRetry = false): Promise<void> {
     if (this.isSyncing) return;
+    if (!this.currentUserId) {
+      await this.notifyListeners();
+      return;
+    }
     if (!networkMonitor.getIsOnline()) {
       await this.notifyListeners('OFFLINE');
       return;
@@ -106,7 +127,7 @@ class SyncManager {
 
     try {
       // 1. Process pending outgoing changes (Push)
-      await this.processPushQueue(token);
+      await this.processPushQueue(token, forceRetry);
 
       // 2. Fetch server changes (Pull)
       await this.processPull(token);
@@ -124,8 +145,25 @@ class SyncManager {
   /**
    * Push pending items to backend.
    */
-  private async processPushQueue(token: string): Promise<void> {
-    const pendingItems = await getPendingSyncItems(this.currentUserId || undefined);
+  private async processPushQueue(token: string, forceRetry: boolean): Promise<void> {
+    const queuedItems = await getPendingSyncItems(this.currentUserId || undefined);
+    const now = Date.now();
+    const pendingItems = queuedItems.filter((item) => {
+      if (forceRetry || item.retryCount <= 0) return true;
+      const backoffMs = Math.min(60 * 60 * 1000, 30_000 * 2 ** Math.min(item.retryCount - 1, 7));
+      return now - new Date(item.updatedAt).getTime() >= backoffMs;
+    });
+    if (queuedItems.length > 0 && pendingItems.length === 0) {
+      const earliest = Math.min(...queuedItems.map((item) => {
+        const backoffMs = Math.min(60 * 60 * 1000, 30_000 * 2 ** Math.min(Math.max(0, item.retryCount - 1), 7));
+        return new Date(item.updatedAt).getTime() + backoffMs;
+      }));
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        void this.triggerSync();
+      }, Math.max(1000, earliest - now));
+    }
     if (pendingItems.length === 0) return;
 
     for (const item of pendingItems) {
@@ -167,7 +205,16 @@ class SyncManager {
         return;
       }
 
-      for (const res of data.results) {
+      const resultsById = new Map<string, any>(
+        data.results.map((result: any) => [String(result.id), result]),
+      );
+
+      for (const item of pendingItems) {
+        const res = resultsById.get(item.id);
+        if (!res) {
+          await markSyncItemFailed(item.id, 'Server did not return a result for this queued change.');
+          continue;
+        }
         if (res.status === 'SUCCESS') {
           // Update entity local sync status
           await this.markEntitySynced(res.entityType, res.entityId);
@@ -222,8 +269,16 @@ class SyncManager {
           await upsertServerAlerts(data.alerts);
         }
 
+        if (Array.isArray(data.gameResults) && data.gameResults.length > 0) {
+          await upsertServerGameResults(this.currentUserId, data.gameResults);
+        }
+
+        if (Array.isArray(data.cognitiveScores) && data.cognitiveScores.length > 0) {
+          await upsertServerCognitiveScores(this.currentUserId, data.cognitiveScores);
+        }
+
         if (data.profile) {
-          await saveLocalProfile({
+          await saveServerProfile({
             userId: data.profile.id,
             fullName: data.profile.fullName,
             email: data.profile.email,
@@ -269,6 +324,9 @@ class SyncManager {
         break;
       case 'ALERT':
         await markAlertSynced(entityId);
+        break;
+      case 'PROFILE':
+        await markProfileSynced(entityId);
         break;
     }
   }

@@ -1,3 +1,4 @@
+import { apiFetch } from '../../services/offlineApi';
 import React, {
   useCallback,
   useEffect,
@@ -335,7 +336,7 @@ export default function CaregiverProfileScreen({
   const loadEmergencyContacts = useCallback(
     async (token: string) => {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/emergency-contacts`,
           {
             method: "GET",
@@ -369,7 +370,7 @@ export default function CaregiverProfileScreen({
   const loadPatients = useCallback(
     async (token: string) => {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/caregiver-connections/patients`,
           {
             method: "GET",
@@ -550,7 +551,7 @@ export default function CaregiverProfileScreen({
         throw new Error("Please log in again.");
       }
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/api/caregiver-connections/connect-patient`,
         {
           method: "POST",
@@ -609,7 +610,7 @@ export default function CaregiverProfileScreen({
             throw new Error("Please log in again.");
           }
 
-          const response = await fetch(
+          const response = await apiFetch(
             `${API_BASE_URL}/api/caregiver-connections/${patient.connectionId}`,
             {
               method: "DELETE",
@@ -874,7 +875,7 @@ export default function CaregiverProfileScreen({
         ? `${API_BASE_URL}/api/emergency-contacts/${editingContact.id}`
         : `${API_BASE_URL}/api/emergency-contacts`;
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: editingContact
           ? "PUT"
           : "POST",
@@ -933,7 +934,7 @@ export default function CaregiverProfileScreen({
             );
           }
 
-          const response = await fetch(
+          const response = await apiFetch(
             `${API_BASE_URL}/api/emergency-contacts/${contact.id}`,
             {
               method: "DELETE",
@@ -1026,7 +1027,7 @@ export default function CaregiverProfileScreen({
        *   newPassword
        * }
        */
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/api/auth/change-password`,
         {
           method: "PUT",

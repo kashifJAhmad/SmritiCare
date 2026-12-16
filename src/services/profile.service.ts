@@ -83,7 +83,7 @@ async function authenticatedRequest(
   });
 }
 
-import { getLocalProfile, saveLocalProfile, updateProfileLocally } from "../database/repositories/profileRepository";
+import { getLocalProfile, saveLocalProfile, saveServerProfile, updateProfileLocally } from "../database/repositories/profileRepository";
 import { networkMonitor } from "./networkMonitor";
 import { syncManager } from "./syncManager";
 import { uploadProfileImageWithRecovery } from "./profileImageUploadRecovery";
@@ -104,9 +104,10 @@ async function authenticatedRequestWithToken(
 }
 
 export async function getMyProfile(userId?: string): Promise<UserProfile> {
+  const targetUserId = userId || await getAuthenticatedUserId();
   // If offline or no network, load from local SQLite first
-  if (!networkMonitor.getIsOnline() && userId) {
-    const local = await getLocalProfile(userId);
+  if (!networkMonitor.getIsOnline() && targetUserId) {
+    const local = await getLocalProfile(targetUserId);
     if (local) {
       return {
         ...local,
@@ -138,7 +139,7 @@ export async function getMyProfile(userId?: string): Promise<UserProfile> {
     }
 
     // Cache locally
-    await saveLocalProfile({
+    await saveServerProfile({
       userId: user.id,
       fullName: user.fullName,
       email: user.email,
@@ -161,8 +162,8 @@ export async function getMyProfile(userId?: string): Promise<UserProfile> {
 
     return user;
   } catch (error) {
-    if (userId) {
-      const local = await getLocalProfile(userId);
+    if (targetUserId) {
+      const local = await getLocalProfile(targetUserId);
       if (local) {
         return {
           ...local,
@@ -178,7 +179,7 @@ export async function updateMyProfile(
   updates: UpdateProfileData,
   userId?: string
 ): Promise<UserProfile> {
-  const targetUserId = userId || "patient_local";
+  const targetUserId = userId || await getAuthenticatedUserId() || "patient_local";
 
   if (!networkMonitor.getIsOnline()) {
     await updateProfileLocally(targetUserId, updates);
@@ -240,7 +241,15 @@ export async function updateMyProfile(
     });
 
     return user;
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const isConnectivityFailure = !networkMonitor.getIsOnline() ||
+      error instanceof TypeError ||
+      /network request failed|failed to fetch|network error|timed out|timeout/i.test(message);
+    if (!isConnectivityFailure) {
+      throw error;
+    }
+
     // Save locally and enqueue sync on failure
     await updateProfileLocally(targetUserId, updates);
     syncManager.triggerSync().catch(() => {});

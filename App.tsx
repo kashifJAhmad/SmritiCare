@@ -20,6 +20,7 @@ import HomeScreen from "./src/screens/home/HomeScreen";
 import LoginScreen from "./src/screens/auth/LoginScreen";
 import SignupScreen from "./src/screens/auth/SignupScreen";
 import ProfileScreen from "./src/screens/profile/ProfileScreen";
+import OfflineScreen from "./src/screens/OfflineScreen";
 import ScheduleScreen from "./src/screens/reminders/ScheduleScreen";
 import MemoryScreen from "./src/screens/memories/MemoryScreen";
 import GamesScreen from "./src/screens/games/GamesScreen";
@@ -80,10 +81,11 @@ import {
 import { initDatabase } from "./src/database/sqlite";
 
 import { syncManager } from "./src/services/syncManager";
+import { networkMonitor } from "./src/services/networkMonitor";
 
 import {
   getLocalProfile,
-  saveLocalProfile,
+  saveServerProfile,
 } from "./src/database/repositories/profileRepository";
 
 // ============================================================
@@ -146,6 +148,7 @@ type Screen =
   | "schedule"
   | "memory"
   | "profile"
+  | "offline"
 
   // ----------------------------------------------------------
   // Patient feature screens
@@ -293,156 +296,104 @@ function AppContent() {
   async function restorePatientSession(
     token: string,
   ) {
-    try {
-      const result =
-        await getCurrentPatient(token);
+    const online = await networkMonitor.refresh();
 
-      if (
-        result.success &&
-        result.user
-      ) {
-        const user =
-          result.user as PatientUser;
+    if (online) {
+      try {
+        const result = await getCurrentPatient(token);
+        const user = result.user as PatientUser;
+        if (!result.success || !user?.id) {
+          throw new Error("Unable to restore patient session.");
+        }
 
         setPatient(user);
-
-        await saveAuthSession(
-          token,
-          "patient",
-        );
-
+        await saveAuthSession(token, "patient");
         syncManager.setUserId(user.id);
 
+        // Cache the complete profile. Previously only a few fields were
+        // written here, which replaced useful offline profile data with nulls.
         try {
-          await saveLocalProfile({
+          await saveServerProfile({
             userId: user.id,
             fullName: user.fullName,
             email: user.email,
+            role: user.role,
             age: user.age,
-            language:
-              user.language ?? undefined,
-            caregiverName:
-              user.caregiverName ?? undefined,
-            caregiverAccess:
-              user.caregiverAccess,
-            gpsSharing:
-              user.gpsSharing,
-            textSize:
-              user.textSize ?? undefined,
+            phone: user.phone,
+            dateOfBirth: user.dateOfBirth,
+            gender: user.gender,
+            address: user.address,
+            city: user.city,
+            bloodGroup: user.bloodGroup,
+            medicalNotes: user.medicalNotes,
+            profileImageUrl: user.profileImageUrl,
+            language: user.language ?? undefined,
+            caregiverName: user.caregiverName,
+            caregiverAccess: user.caregiverAccess,
+            gpsSharing: user.gpsSharing,
+            textSize: user.textSize ?? undefined,
             syncStatus: "SYNCED",
           });
-        } catch (localError) {
-          console.warn(
-            "SmritiCare: unable to cache patient profile:",
-            localError,
-          );
+        } catch (cacheError) {
+          console.warn("SmritiCare: unable to cache patient profile:", cacheError);
         }
+        setScreen("home");
+        return;
+      } catch (requestError) {
+        const message = requestError instanceof Error ? requestError.message : "";
+        if (/status 401|status 403|invalid or expired|authentication required|not a patient/i.test(message)) {
+          await clearAuthSession();
+          setPatient(null);
+          setScreen("welcome");
+          return;
+        }
+        console.info("SmritiCare: profile server unavailable; trying cached session.");
+      }
+    }
 
+    try {
+      const cachedUserId = await getAuthenticatedUserId();
+      const cached = (cachedUserId
+        ? await getLocalProfile(cachedUserId)
+        : null) ?? await getLocalProfile("patient_local");
+
+      if (cached) {
+        const localPatient: PatientUser = {
+          id: cached.userId,
+          fullName: cached.fullName,
+          email: cached.email,
+          role: cached.role || "PATIENT",
+          age: cached.age ?? null,
+          phone: cached.phone ?? null,
+          dateOfBirth: cached.dateOfBirth ?? null,
+          gender: cached.gender ?? null,
+          address: cached.address ?? null,
+          city: cached.city ?? null,
+          bloodGroup: cached.bloodGroup ?? null,
+          medicalNotes: cached.medicalNotes ?? null,
+          profileImageUrl: cached.profileImageUrl ?? null,
+          language: cached.language ?? null,
+          caregiverName: cached.caregiverName ?? null,
+          caregiverAccess: cached.caregiverAccess,
+          gpsSharing: cached.gpsSharing,
+          textSize: cached.textSize ?? null,
+          createdAt: cached.updatedAt,
+          updatedAt: cached.updatedAt,
+        };
+
+        setPatient(localPatient);
+        await saveAuthSession(token, "patient");
+        syncManager.setUserId(cached.userId);
         setScreen("home");
         return;
       }
-
-      throw new Error(
-        "Unable to restore patient session.",
-      );
-    } catch (networkError) {
-      console.log(
-        "SmritiCare: online session restore failed; checking local cache.",
-      );
-
-      try {
-        const cachedUserId = await getAuthenticatedUserId();
-        const cached = (cachedUserId
-          ? await getLocalProfile(cachedUserId)
-          : null) ?? await getLocalProfile("patient_local");
-
-        if (cached) {
-          const localPatient: PatientUser = {
-            id: cached.userId,
-            fullName: cached.fullName,
-            email: cached.email,
-            role: "PATIENT",
-
-            age:
-              cached.age ?? null,
-
-            phone:
-              cached.phone ?? null,
-
-            dateOfBirth:
-              cached.dateOfBirth ?? null,
-
-            gender:
-              cached.gender ?? null,
-
-            address:
-              cached.address ?? null,
-
-            city:
-              cached.city ?? null,
-
-            bloodGroup:
-              cached.bloodGroup ?? null,
-
-            medicalNotes:
-              cached.medicalNotes ?? null,
-
-            profileImageUrl:
-              cached.profileImageUrl ?? null,
-
-            language:
-              cached.language ?? null,
-
-            caregiverName:
-              cached.caregiverName ?? null,
-
-            caregiverAccess:
-              cached.caregiverAccess,
-
-            gpsSharing:
-              cached.gpsSharing,
-
-            textSize:
-              cached.textSize ?? null,
-
-            createdAt:
-              cached.updatedAt,
-
-            updatedAt:
-              cached.updatedAt,
-          };
-
-          setPatient(localPatient);
-
-          syncManager.setUserId(
-            cached.userId,
-          );
-
-          await saveAuthSession(
-            token,
-            "patient",
-          );
-
-          setScreen("home");
-          return;
-        }
-      } catch (cacheError) {
-        console.warn(
-          "SmritiCare: local patient cache restore failed:",
-          cacheError,
-        );
-      }
-
-      console.warn(
-        "SmritiCare: no valid patient session available.",
-        networkError,
-      );
-
-      await clearAuthSession();
-
-      setPatient(null);
-      setScreen("welcome");
+    } catch (cacheError) {
+      console.warn("SmritiCare: local patient cache restore failed:", cacheError);
     }
+
+    await clearAuthSession();
+    setPatient(null);
+    setScreen("welcome");
   }
 
   // ============================================================
@@ -458,7 +409,7 @@ function AppContent() {
       setPatient(user);
       syncManager.setUserId(user.id);
       try {
-        await saveLocalProfile({
+        await saveServerProfile({
           userId: user.id,
           fullName: user.fullName,
           email: user.email,
@@ -897,6 +848,7 @@ function AppContent() {
     return (
       <HomeScreen
         profileImageUrl={patient?.profileImageUrl}
+        onOpenOffline={() => setScreen("offline")}
         onHome={() => {
           setScreen("home");
         }}
@@ -925,6 +877,15 @@ function AppContent() {
         onVoiceAssistant={() => {
           setScreen("voice-assistant");
         }}
+      />
+    );
+  }
+
+  if (screen === "offline") {
+    return (
+      <OfflineScreen
+        onBack={() => setScreen("home")}
+        onHome={() => setScreen("home")}
       />
     );
   }

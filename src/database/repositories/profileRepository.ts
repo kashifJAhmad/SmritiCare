@@ -127,6 +127,24 @@ export async function saveLocalProfile(profile: {
   );
 }
 
+/** Store a server profile without replacing edits that still need to sync. */
+export async function saveServerProfile(profile: Parameters<typeof saveLocalProfile>[0]): Promise<void> {
+  const existing = await getLocalProfile(profile.userId);
+  if (existing?.syncStatus === 'PENDING') {
+    return;
+  }
+  await saveLocalProfile({ ...profile, syncStatus: 'SYNCED' });
+}
+
+export async function markProfileSynced(userId: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    `UPDATE local_user_profile SET sync_status = 'SYNCED', updated_at = ? WHERE user_id = ?`,
+    new Date().toISOString(),
+    userId,
+  );
+}
+
 /**
  * Update profile offline and enqueue sync.
  */

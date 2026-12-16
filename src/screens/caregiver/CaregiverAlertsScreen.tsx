@@ -1,3 +1,4 @@
+import { apiFetch } from '../../services/offlineApi';
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Pressable,
@@ -9,7 +10,10 @@ import {
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { API_BASE_URL } from "../../constants/api";
-import { getToken } from "../../services/authStorage";
+import { getAuthenticatedUserId, getToken } from "../../services/authStorage";
+import { getLocalAlerts, acknowledgeAlertLocally, resolveAlertLocally } from "../../database/repositories/alertRepository";
+import { networkMonitor } from "../../services/networkMonitor";
+import { syncManager } from "../../services/syncManager";
 
 const COLORS = {
   background: "#FBF9F1",
@@ -139,9 +143,17 @@ export default function CaregiverAlertsScreen({
 
   const loadAlerts = useCallback(async () => {
     try {
+      const userId = await getAuthenticatedUserId();
+      if (userId) {
+        const local = await getLocalAlerts(userId);
+        if (local.length) {
+          setAlerts(local.filter((item) => item.status !== "RESOLVED").map(toAlertItem));
+          setAcknowledged(local.filter((item) => item.status === "ACKNOWLEDGED").map((item) => item.id));
+        }
+      }
       const token = await getToken();
       if (!token) return;
-      const response = await fetch(`${API_BASE_URL}/api/alerts`, { headers: { Authorization: `Bearer ${token}` } });
+      const response = await apiFetch(`${API_BASE_URL}/api/alerts`, { headers: { Authorization: `Bearer ${token}` } });
       const result = await response.json();
       if (response.ok && result.success) setAlerts((Array.isArray(result.alerts) ? result.alerts : []).filter((item: any) => item.status !== "RESOLVED").map(toAlertItem));
     } finally { setRefreshing(false); }
@@ -175,7 +187,16 @@ export default function CaregiverAlertsScreen({
   const handleAcknowledge = async (alertId: string) => {
     const token = await getToken();
     if (!token) return;
-    const response = await fetch(`${API_BASE_URL}/api/alerts/${alertId}/acknowledge`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+    if (!networkMonitor.getIsOnline()) {
+      const userId = await getAuthenticatedUserId();
+      if (!userId) return;
+      await acknowledgeAlertLocally(userId, alertId);
+      setAcknowledged((previous) => previous.includes(alertId) ? previous : [...previous, alertId]);
+      await syncManager.updateStatus();
+      showToast("Saved on this device. It will sync when you’re back online.");
+      return;
+    }
+    const response = await apiFetch(`${API_BASE_URL}/api/alerts/${alertId}/acknowledge`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok) { showToast("Unable to acknowledge alert."); return; }
     setAcknowledged((previous) => [
       ...previous,
@@ -195,7 +216,16 @@ export default function CaregiverAlertsScreen({
     try {
       const token = await getToken();
       if (!token) throw new Error("Authentication required");
-      const response = await fetch(`${API_BASE_URL}/api/alerts/${alertId}/resolve`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      if (!networkMonitor.getIsOnline()) {
+        const userId = await getAuthenticatedUserId();
+        if (!userId) throw new Error("Your account is not ready for offline changes.");
+        await resolveAlertLocally(userId, alertId);
+        setAlerts((current) => current.filter((alert) => alert.id !== alertId));
+        await syncManager.updateStatus();
+        showToast("Saved on this device. It will sync when you’re back online.");
+        return;
+      }
+      const response = await apiFetch(`${API_BASE_URL}/api/alerts/${alertId}/resolve`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
       if (!response.ok) throw new Error("Unable to resolve alert");
       setAlerts((current) => current.filter((alert) => alert.id !== alertId));
       showToast("Alert resolved.");

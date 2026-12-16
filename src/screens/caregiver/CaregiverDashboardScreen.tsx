@@ -1,3 +1,4 @@
+import { apiFetch } from '../../services/offlineApi';
 import React, {
   useCallback,
   useEffect,
@@ -288,7 +289,7 @@ export default function CaregiverDashboardScreen({
           throw new Error("Please log in again.");
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/caregiver-connections/patients`,
           {
             method: "GET",
@@ -372,7 +373,7 @@ export default function CaregiverDashboardScreen({
         throw new Error("Please log in again.");
       }
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/api/caregiver-connections/connect-patient`,
         {
           method: "POST",
@@ -432,7 +433,7 @@ export default function CaregiverDashboardScreen({
           throw new Error("Please log in again.");
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/caregiver-connections/${patient.connectionId}`,
           {
             method: "DELETE",
@@ -1123,7 +1124,7 @@ function PatientCard({
           return;
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/location/patient/${patient.id}`,
           {
             method: "GET",

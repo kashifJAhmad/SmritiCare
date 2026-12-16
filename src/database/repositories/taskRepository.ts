@@ -241,6 +241,15 @@ export async function deleteTaskLocally(userId: string, taskId: string): Promise
 export async function upsertServerTasks(userId: string, tasks: any[]): Promise<void> {
   const db = await getDatabase();
   for (const t of tasks) {
+    const existing = await db.getFirstAsync<{ syncStatus: string; userId: string }>(
+      `SELECT sync_status as syncStatus, user_id as userId FROM local_tasks WHERE id = ?`,
+      t.id,
+    );
+    if (existing && existing.userId !== userId) continue;
+    // A failed push must not be followed by a pull that erases the user's
+    // unsynced offline edit or resurrects a locally deleted task.
+    if (existing?.syncStatus === 'PENDING') continue;
+
     await db.runAsync(
       `INSERT INTO local_tasks (id, user_id, title, description, category, scheduled_at, completed, reminder_enabled, repeat_type, sync_status, is_deleted, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED', 0, ?, ?)

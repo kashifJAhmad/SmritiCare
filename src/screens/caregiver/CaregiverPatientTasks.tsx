@@ -1,3 +1,4 @@
+import { apiFetch } from '../../services/offlineApi';
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -226,7 +227,7 @@ export default function CaregiverPatientTasks({
           );
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/tasks/patient/${patientId}`,
           {
             method: "GET",
@@ -407,7 +408,7 @@ export default function CaregiverPatientTasks({
         ? `${API_BASE_URL}/api/tasks/patient/${patientId}/${editingTask.id}`
         : `${API_BASE_URL}/api/tasks/patient/${patientId}`;
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: editingTask ? "PUT" : "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -471,7 +472,7 @@ export default function CaregiverPatientTasks({
        * Otherwise use the dedicated complete endpoint.
        */
       if (task.completed) {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/tasks/patient/${patientId}/${task.id}`,
           {
             method: "PUT",
@@ -513,7 +514,7 @@ export default function CaregiverPatientTasks({
           );
         }
       } else {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/tasks/patient/${patientId}/${task.id}/complete`,
           {
             method: "PATCH",
@@ -564,7 +565,7 @@ export default function CaregiverPatientTasks({
           );
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/tasks/patient/${patientId}/${task.id}`,
           {
             method: "DELETE",

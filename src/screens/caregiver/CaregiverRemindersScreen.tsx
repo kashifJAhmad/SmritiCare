@@ -1,3 +1,4 @@
+import { apiFetch } from '../../services/offlineApi';
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -128,7 +129,7 @@ export default function CaregiverRemindersScreen({
           throw new Error("Please log in again.");
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/caregiver-connections/patients`,
           {
             method: "GET",

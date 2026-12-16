@@ -4,7 +4,9 @@ import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 type NetworkListener = (isOnline: boolean) => void;
 
 class NetworkMonitor {
-  private isOnline: boolean = true;
+  // Start unknown/offline so callers do not assume connectivity before the
+  // first native reachability check completes.
+  private isOnline: boolean = false;
   private listeners: Set<NetworkListener> = new Set();
   private initialized: boolean = false;
 
@@ -23,10 +25,7 @@ class NetworkMonitor {
     });
 
     // Check initial state
-    NetInfo.fetch().then((state: NetInfoState) => {
-      const online = Boolean(state.isConnected && state.isInternetReachable !== false);
-      this.updateStatus(online);
-    });
+    this.refresh().catch(() => undefined);
 
     // Extra web support
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -50,6 +49,17 @@ class NetworkMonitor {
   }
 
   public getIsOnline(): boolean {
+    return this.isOnline;
+  }
+
+  public async refresh(): Promise<boolean> {
+    try {
+      const state: NetInfoState = await NetInfo.fetch();
+      const online = Boolean(state.isConnected && state.isInternetReachable !== false);
+      this.updateStatus(online);
+    } catch {
+      this.updateStatus(false);
+    }
     return this.isOnline;
   }
 

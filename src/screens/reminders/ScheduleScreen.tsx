@@ -1,4 +1,5 @@
-﻿import React, { useCallback, useEffect, useState } from 'react';
+import { apiFetch } from '../../services/offlineApi';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -32,7 +33,6 @@ import {
   upsertServerTasks,
 } from '../../database/repositories/taskRepository';
 import { syncManager } from '../../services/syncManager';
-import { networkMonitor } from '../../services/networkMonitor';
 
 // ============================================================
 // TYPES
@@ -514,6 +514,16 @@ export default function ScheduleScreen({
       // 1. Instant offline load from SQLite
       const local = await getLocalTasks(targetUserId);
       if (local && local.length > 0) {
+        // Restore Android reminders from durable local tasks on app launch,
+        // even when the API is unavailable. Notification scheduling is local.
+        await syncLocalNotifications(local.map((task) => ({
+          id: task.id,
+          title: task.title,
+          scheduledAt: task.scheduledAt,
+          completed: task.completed,
+          reminderEnabled: task.reminderEnabled,
+          repeatType: task.repeatType,
+        })) as ApiTask[]);
         const converted = local.map((t) =>
           convertApiTask({
             id: t.id,
@@ -533,9 +543,9 @@ export default function ScheduleScreen({
 
       // 2. Fetch server updates if online
       const token = await getToken();
-      if (token && networkMonitor.getIsOnline()) {
+      if (token) {
         try {
-          const response = await fetch(
+          const response = await apiFetch(
             `${API_BASE_URL}/api/tasks`,
             {
               method: 'GET',

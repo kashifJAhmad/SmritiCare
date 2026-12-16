@@ -15,6 +15,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import QuickAssist from '../../components/QuickAssist';
 import PatientBottomNav, { PATIENT_BOTTOM_CONTENT_CLEARANCE } from '../../components/PatientBottomNav';
+import SyncStatusBadge from '../../components/SyncStatusBadge';
 
 type HomeScreenProps = {
   onHome: () => void;
@@ -28,6 +29,7 @@ type HomeScreenProps = {
   onMemory: () => void;
   onVoiceAssistant?: () => void;
   profileImageUrl?: string | null;
+  onOpenOffline?: () => void;
 };
 
 type ActionCardProps = {
@@ -152,6 +154,7 @@ export default function HomeScreen({
   onMemory,
   onVoiceAssistant,
   profileImageUrl,
+  onOpenOffline,
 }: HomeScreenProps) {
   const { width } = useWindowDimensions();
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -214,6 +217,8 @@ export default function HomeScreen({
               </Text>
             </View>
           </View>
+
+          <SyncStatusBadge onPress={onOpenOffline} compact />
 
           <View style={styles.headerActions}>
             <Pressable

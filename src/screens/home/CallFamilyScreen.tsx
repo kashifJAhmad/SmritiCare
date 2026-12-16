@@ -1,3 +1,4 @@
+import { apiFetch } from '../../services/offlineApi';
 import React, {
   useCallback,
   useEffect,
@@ -101,7 +102,7 @@ export default function CallFamilyScreen({
         throw new Error("Please log in again.");
       }
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/api/emergency-contacts`,
         {
           method: "GET",
@@ -196,7 +197,7 @@ export default function CallFamilyScreen({
         throw new Error("Please log in again.");
       }
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/api/emergency-contacts`,
         {
           method: "POST",
@@ -272,7 +273,7 @@ export default function CallFamilyScreen({
                 throw new Error("Please log in again.");
               }
 
-              const response = await fetch(
+              const response = await apiFetch(
                 `${API_BASE_URL}/api/emergency-contacts/${member.id}`,
                 {
                   method: "DELETE",

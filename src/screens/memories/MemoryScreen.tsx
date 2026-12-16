@@ -1,4 +1,5 @@
-﻿import React, { useCallback, useEffect, useRef, useState } from "react";
+import { apiFetch } from '../../services/offlineApi';
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -32,7 +33,6 @@ import {
   upsertServerMemories,
 } from "../../database/repositories/memoryRepository";
 import { syncManager } from "../../services/syncManager";
-import { networkMonitor } from "../../services/networkMonitor";
 import PatientBottomNav, { PATIENT_BOTTOM_CONTENT_CLEARANCE } from "../../components/PatientBottomNav";
 
 type MemoryType = "text" | "photo" | "voice";
@@ -152,9 +152,9 @@ export default function MemoryScreen({
 
       // 2. Fetch server updates if online
       const token = await getToken();
-      if (token && networkMonitor.getIsOnline()) {
+      if (token) {
         try {
-          const response = await fetch(
+          const response = await apiFetch(
             `${API_BASE_URL}/api/memories`,
             {
               headers: {
@@ -375,7 +375,7 @@ export default function MemoryScreen({
     form.append("category", category.trim() || (memoryType === "photo" ? "Photo" : "Voice"));
     form.append("type", memoryType);
 
-    const response = await fetch(`${API_BASE_URL}/api/memories/upload`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/memories/upload`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
       body: form,
