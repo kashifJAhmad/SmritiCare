@@ -16,7 +16,7 @@ function useMemoryPatients(token: string | null, caregiver: boolean) {
     if (!token) throw new Error("Please sign in again.");
     return (await api.patients(token)).patients;
   }, [caregiver, token]);
-  return useResource<CaregiverConnection[]>(load);
+  return useResource<CaregiverConnection[]>(load, caregiver ? 30_000 : 0);
 }
 
 function prettyDate(value: string) {
@@ -43,7 +43,7 @@ export function MemoriesPage() {
     }
     return (await api.memories(token)).memories;
   }, [caregiverMode, patientId, token]);
-  const { data: memories, loading, error, reload, setData } = useResource<MemoryItem[]>(load);
+  const { data: memories, loading, error, reload, setData } = useResource<MemoryItem[]>(load, 30_000);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState<MemoryInput>({ title: "", description: "", category: "" });
   const [memoryMode, setMemoryMode] = useState<"text" | "photo" | "voice">("text");
@@ -69,8 +69,10 @@ export function MemoriesPage() {
   }, [caregiverMode, patientId, setData, token]);
 
   useEffect(() => {
-    if (caregiverMode && patients?.length) {
-      setPatientId((current) => current || patients[0]?.patientId || patients[0]?.patient?.id || "");
+    if (caregiverMode && patients) {
+      setPatientId((current) => patients.some((patient) => patient.patientId === current || patient.patient?.id === current)
+        ? current
+        : patients[0]?.patientId || patients[0]?.patient?.id || "");
     }
   }, [caregiverMode, patients]);
 
@@ -81,7 +83,9 @@ export function MemoriesPage() {
     setActionError(null);
     setActionMessage(null);
     try {
-      const result = await api.createMemory(token, { ...form, title: form.title.trim(), description: form.description.trim(), category: form.category?.trim() });
+      const result = caregiverMode
+        ? await api.createPatientMemory(token, patientId, { ...form, title: form.title.trim(), description: form.description.trim(), category: form.category?.trim() })
+        : await api.createMemory(token, { ...form, title: form.title.trim(), description: form.description.trim(), category: form.category?.trim() });
       setData((current) => [result.memory, ...(current || [])]);
       setForm({ title: "", description: "", category: "" });
       setShowCreate(false);
@@ -112,7 +116,8 @@ export function MemoriesPage() {
     setActionError(null);
     setActionMessage(null);
     try {
-      const result = await api.uploadMemory(token, { ...form, title: form.title.trim(), description: form.description.trim(), category: form.category?.trim() || "", type: uploadType, file });
+      const uploadInput: { title: string; description: string; category: string; type: "photo" | "voice"; file: File } = { ...form, title: form.title.trim(), description: form.description.trim(), category: form.category?.trim() || "", type: uploadType, file };
+      const result = caregiverMode ? await api.uploadPatientMemory(token, patientId, uploadInput) : await api.uploadMemory(token, uploadInput);
       setData((current) => [result.memory, ...(current || [])]);
       setForm({ title: "", description: "", category: "" });
       setFile(null);
@@ -136,7 +141,7 @@ export function MemoriesPage() {
     setBusy(true);
     setActionError(null);
     try {
-      const result = await api.updateMemory(token, memoryId, editForm);
+      const result = caregiverMode ? await api.updatePatientMemory(token, patientId, memoryId, editForm) : await api.updateMemory(token, memoryId, editForm);
       setData((current) => (current || []).map((item) => item.id === memoryId ? result.memory : item));
       setEditingId(null);
       setActionMessage("Memory updated.");
@@ -151,7 +156,8 @@ export function MemoriesPage() {
     if (!token || !window.confirm(`Delete “${memory.title}”?`)) return;
     setActionError(null);
     try {
-      await api.deleteMemory(token, memory.id);
+      if (caregiverMode) await api.deletePatientMemory(token, patientId, memory.id);
+      else await api.deleteMemory(token, memory.id);
       setData((current) => (current || []).filter((item) => item.id !== memory.id));
       setActionMessage("Memory deleted.");
     } catch (reason) {
@@ -159,11 +165,11 @@ export function MemoriesPage() {
     }
   }
 
-  const canWrite = user?.role === "PATIENT";
+  const canWrite = user?.role === "PATIENT" || (caregiverMode && Boolean(patientId));
 
   return (
     <div className="page-stack">
-      <PageHeading eyebrow="KEPT CLOSE" title="Memory book" description={caregiverMode ? "View memories shared from a connected patient profile." : "Save the stories, details, and small moments you want to remember."} actions={canWrite ? <button className="button button-primary" type="button" onClick={() => setShowCreate((value) => !value)}><Plus className="h-4 w-4" aria-hidden="true" /> Add a memory</button> : undefined} />
+      <PageHeading eyebrow="KEPT CLOSE" title="Memory book" description={caregiverMode ? "View and manage memories for the selected connected patient. New memories are saved to that patient’s account." : "Save the stories, details, and small moments you want to remember."} actions={canWrite ? <button className="button button-primary" type="button" onClick={() => setShowCreate((value) => !value)}><Plus className="h-4 w-4" aria-hidden="true" /> Add a memory</button> : undefined} />
 
       {caregiverMode ? <div className="patient-picker-row"><label className="form-field patient-picker"><span>Patient memories</span><select value={patientId} onChange={(event) => setPatientId(event.target.value)} disabled={patientsLoading || !patients?.length}><option value="">Choose a connected patient</option>{patients?.map((connection) => <option key={connection.id} value={connection.patientId}>{connection.patient?.fullName || "Connected patient"}</option>)}</select></label>{patientsLoading ? <span className="muted-copy">Loading care network…</span> : patientsError ? <button className="text-link" type="button" onClick={reloadPatients}>Retry care network</button> : !patients?.length ? <InlineNotice tone="info">No connected patients yet. <Link className="text-link" to="/app/caregiver">Open care network</Link></InlineNotice> : null}</div> : null}
 
@@ -191,7 +197,7 @@ export function MemoriesPage() {
       {loading ? <LoadingState label="Loading memories…" /> : error ? <ErrorState message={error} onRetry={reload} /> : memories?.length ? <section className="memory-grid" aria-label="Saved memories">{memories.map((memory) => <article className="panel memory-card" key={memory.id}>
         {editingId === memory.id ? <form className="memory-edit-form" onSubmit={(event) => saveEdit(event, memory.id)}><label className="form-field"><span>Title</span><input required maxLength={120} value={editForm.title} onChange={(event) => setEditForm((current) => ({ ...current, title: event.target.value }))} /></label><label className="form-field"><span>Details</span><textarea rows={4} required value={editForm.description} onChange={(event) => setEditForm((current) => ({ ...current, description: event.target.value }))} /></label><label className="form-field"><span>Category</span><input value={editForm.category || ""} onChange={(event) => setEditForm((current) => ({ ...current, category: event.target.value }))} /></label><div className="form-actions"><button className="button button-outline" type="button" onClick={() => setEditingId(null)}>Cancel</button><button className="button button-primary" type="submit" disabled={busy}><Save className="h-4 w-4" /> Save</button></div></form> : <>
           {memory.imageUrl ? <MemoryMedia key={`${memory.id}-image`} title={memory.title} url={memory.imageUrl} kind="image" onRefresh={() => refreshMemoryMedia(memory.id)} /> : memory.audioUrl ? <MemoryMedia key={`${memory.id}-audio`} title={memory.title} url={memory.audioUrl} kind="audio" onRefresh={() => refreshMemoryMedia(memory.id)} /> : <div className="memory-note-block"><BookHeart aria-hidden="true" /></div>}
-          <div className="memory-card-body"><div className="memory-card-top"><span className="memory-category">{memory.category || (memory.type === "voice" ? "Voice memory" : memory.type === "photo" ? "Photo memory" : "Personal note")}</span><time>{prettyDate(memory.createdAt)}</time></div><h2>{memory.title}</h2><p>{memory.description || "A memory saved in your care space."}</p><div className="memory-card-actions">{canWrite ? <><button type="button" className="text-link" onClick={() => beginEdit(memory)}><Pencil className="h-4 w-4" aria-hidden="true" /> Edit</button><button type="button" className="text-link text-link-danger" onClick={() => deleteMemory(memory)}><Trash2 className="h-4 w-4" aria-hidden="true" /> Delete</button></> : <span className="memory-readonly-label"><ShieldCheckIcon /> Shared with caregiver</span>}</div></div>
+          <div className="memory-card-body"><div className="memory-card-top"><span className="memory-category">{memory.category || (memory.type === "voice" ? "Voice memory" : memory.type === "photo" ? "Photo memory" : "Personal note")}</span><time>{prettyDate(memory.createdAt)}</time></div><h2>{memory.title}</h2><p>{memory.description || "A memory saved in your care space."}</p><div className="memory-card-actions">{memory.createdByRole === "CAREGIVER" ? <span className="memory-readonly-label">Added by caregiver</span> : null}{canWrite ? <><button type="button" className="text-link" onClick={() => beginEdit(memory)}><Pencil className="h-4 w-4" aria-hidden="true" /> Edit</button><button type="button" className="text-link text-link-danger" onClick={() => deleteMemory(memory)}><Trash2 className="h-4 w-4" aria-hidden="true" /> Delete</button></> : <span className="memory-readonly-label"><ShieldCheckIcon /> Shared with caregiver</span>}</div></div>
         </>}
       </article>)}</section> : <section className="panel"><EmptyState title={caregiverMode ? "No memories to show" : "Your memory book is ready"} description={caregiverMode ? "There are no memories saved for this patient yet, or the patient has not shared any." : "Save a note, photo, or voice memory to make it easy to find later."} action={canWrite ? <button type="button" className="button button-soft" onClick={() => setShowCreate(true)}><Plus className="h-4 w-4" /> Add your first memory</button> : null} /></section>}
       <div className="memory-privacy-note"><Camera aria-hidden="true" /><span>{caregiverMode ? "Media is shown only when the backend returns a viewable URL for the connected patient." : "Photos and voice files are uploaded through the existing backend; no S3 credentials are exposed in this app."}</span></div>

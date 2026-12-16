@@ -23,6 +23,8 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_BASE_URL } from "../../constants/api";
+import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
+import { clearCurrentUserOfflineApiCache } from "../../services/offlineApi";
 import { getToken } from "../../services/authStorage";
 
 const COLORS = {
@@ -66,6 +68,7 @@ type CaregiverDashboardScreenProps = {
   onAIAdaptation?: () => void;
   onRoutine?: () => void;
   onNotes?: () => void;
+  onPatientMemories?: () => void;
   onLogout?: () => void;
 };
 
@@ -80,6 +83,15 @@ type PatientLocation = {
   } | null;
 };
 
+type PatientLocationHistoryItem = {
+  id: string;
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  source: string | null;
+  recordedAt: string;
+};
+
 type ConnectedPatient = {
   id: string;
   name: string;
@@ -90,6 +102,13 @@ type ConnectedPatient = {
   profileImageUrl: string | null;
   connectionId: string;
   connectedAt: string | null;
+};
+
+type OutgoingConnectionRequest = {
+  id: string;
+  status: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED" | "DISCONNECTED";
+  requestedAt: string;
+  patient?: { id?: string; fullName?: string };
 };
 
 function showMessage(title: string, message: string) {
@@ -248,6 +267,7 @@ export default function CaregiverDashboardScreen({
   onAIAdaptation,
   onRoutine,
   onNotes,
+  onPatientMemories,
   onLogout,
 }: CaregiverDashboardScreenProps) {
   const insets = useSafeAreaInsets();
@@ -273,9 +293,12 @@ export default function CaregiverDashboardScreen({
 
   const [disconnectingId, setDisconnectingId] =
     useState<string | null>(null);
+  const [connectionRequests, setConnectionRequests] = useState<OutgoingConnectionRequest[]>([]);
+  const [loadingRequests, setLoadingRequests] = useState(false);
+  const [cancellingRequestId, setCancellingRequestId] = useState<string | null>(null);
 
   const loadPatients = useCallback(
-    async (showRefreshing = false) => {
+    async (showRefreshing = false, silent = false) => {
       try {
         if (showRefreshing) {
           setRefreshing(true);
@@ -311,12 +334,14 @@ export default function CaregiverDashboardScreen({
 
         setPatients(extractPatients(result));
       } catch (error) {
-        showMessage(
-          "Patients",
-          error instanceof Error
-            ? error.message
-            : "Unable to load connected patients."
-        );
+        if (!silent) {
+          showMessage(
+            "Patients",
+            error instanceof Error
+              ? error.message
+              : "Unable to load connected patients."
+          );
+        }
       } finally {
         setLoadingPatients(false);
         setRefreshing(false);
@@ -325,9 +350,45 @@ export default function CaregiverDashboardScreen({
     []
   );
 
+  const loadConnectionRequests = useCallback(async (silent = false) => {
+    try {
+      if (!silent) setLoadingRequests(true);
+      const token = await getToken();
+      if (!token) throw new Error("Please log in again.");
+      const response = await apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/connection-requests?direction=outgoing`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "Unable to load connection requests.");
+      setConnectionRequests(Array.isArray(result.requests) ? result.requests : []);
+    } catch (error) {
+      if (!silent) showMessage("Connection requests", error instanceof Error ? error.message : "Unable to load requests.");
+    } finally { setLoadingRequests(false); }
+  }, []);
+
+  useForegroundRefresh(() => { void loadPatients(true, true); void loadConnectionRequests(true); });
+
   useEffect(() => {
     loadPatients();
-  }, [loadPatients]);
+    void loadConnectionRequests();
+  }, [loadPatients, loadConnectionRequests]);
+
+  const cancelConnectionRequest = useCallback((request: OutgoingConnectionRequest) => {
+    const performCancel = async () => {
+      try {
+        setCancellingRequestId(request.id);
+        const token = await getToken();
+        if (!token) throw new Error("Please log in again.");
+        const response = await apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/connection-requests/${encodeURIComponent(request.id)}/cancel`, { method: "POST", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+        const result = await response.json();
+        if (!response.ok || !result.success || result.request?.status !== "CANCELLED") throw new Error(result.message || "The request could not be cancelled.");
+        setConnectionRequests((current) => current.map((item) => item.id === request.id ? { ...item, status: "CANCELLED" } : item));
+        showMessage("Request cancelled", "The patient will no longer see this pending request.");
+      } catch (error) { showMessage("Unable to cancel request", error instanceof Error ? error.message : "Please try again."); }
+      finally { setCancellingRequestId(null); }
+    };
+    const message = `Cancel the pending request to ${request.patient?.fullName || "this patient"}?`;
+    if (Platform.OS === "web") { if (window.confirm(message)) void performCancel(); return; }
+    Alert.alert("Cancel connection request", message, [{ text: "Keep request", style: "cancel" }, { text: "Cancel request", style: "destructive", onPress: () => void performCancel() }]);
+  }, []);
 
   const openAddPatient = () => {
     setPatientCode("");
@@ -374,7 +435,7 @@ export default function CaregiverDashboardScreen({
       }
 
       const response = await apiFetch(
-        `${API_BASE_URL}/api/caregiver-connections/connect-patient`,
+        `${API_BASE_URL}/api/caregiver-ecosystem/connection-requests`,
         {
           method: "POST",
           headers: {
@@ -400,11 +461,11 @@ export default function CaregiverDashboardScreen({
       setPatientCode("");
       setAddPatientVisible(false);
 
-      await loadPatients();
+      await Promise.all([loadPatients(), loadConnectionRequests()]);
 
       showMessage(
-        "Patient Connected",
-        "The patient has been successfully added to your care list."
+        "Request Sent",
+        "The request is pending. The patient must accept before the account is connected."
       );
     } catch (error) {
       showMessage(
@@ -452,6 +513,8 @@ export default function CaregiverDashboardScreen({
               "Unable to disconnect this patient."
           );
         }
+
+        await clearCurrentUserOfflineApiCache();
 
         setPatients((current) =>
           current.filter(
@@ -792,6 +855,24 @@ export default function CaregiverDashboardScreen({
           ) : null}
         </View>
 
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>CONNECTION REQUESTS</Text>
+          <Text style={styles.sectionTitle}>Requests you sent</Text>
+          {loadingRequests ? <ActivityIndicator size="small" color={COLORS.primary} /> : connectionRequests.length === 0 ? (
+            <Text style={styles.requestEmptyText}>No connection requests yet.</Text>
+          ) : connectionRequests.map((request) => (
+            <View key={request.id} style={styles.requestCard}>
+              <View style={styles.requestDetails}>
+                <Text style={styles.requestPatientName}>{request.patient?.fullName || "Patient"}</Text>
+                <Text style={styles.requestStatus}>{request.status.toLowerCase()} · {new Date(request.requestedAt).toLocaleDateString()}</Text>
+              </View>
+              {request.status === "PENDING" ? <Pressable onPress={() => cancelConnectionRequest(request)} disabled={cancellingRequestId === request.id} accessibilityRole="button" accessibilityLabel={`Cancel pending request for ${request.patient?.fullName || "patient"}`} style={[styles.cancelRequestButton, cancellingRequestId === request.id && styles.disabledButton]}>
+                {cancellingRequestId === request.id ? <ActivityIndicator size="small" color={COLORS.error} /> : <Text style={styles.cancelRequestText}>Cancel</Text>}
+              </Pressable> : null}
+            </View>
+          ))}
+        </View>
+
         {/* ======================================================
             CARE TOOLS
         ====================================================== */}
@@ -829,6 +910,13 @@ export default function CaregiverDashboardScreen({
             title="Daily Routine & Hydration"
             description="Review routine and hydration information."
             onPress={onRoutine}
+          />
+
+          <CareToolCard
+            icon="photo-library"
+            title="Patient Memories"
+            description="Share stories, photos and voice memories with a patient."
+            onPress={onPatientMemories}
           />
 
           <CareToolCard
@@ -1113,6 +1201,25 @@ function PatientCard({
 
   const [locationLoading, setLocationLoading] =
     useState(true);
+  const [locationHistory, setLocationHistory] = useState<PatientLocationHistoryItem[]>([]);
+  const [historyDate, setHistoryDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const loadLocationHistory = useCallback(async (token: string) => {
+    setHistoryLoading(true);
+    try {
+      const dayStart = new Date(`${historyDate}T00:00:00`).toISOString();
+      const dayEnd = new Date(`${historyDate}T23:59:59.999`).toISOString();
+      const query = new URLSearchParams({ from: dayStart, to: dayEnd, take: "100" });
+      const response = await apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(patient.id)}/location-history?${query}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      });
+      const result = await response.json();
+      if (response.ok && result.success && Array.isArray(result.locations)) setLocationHistory(result.locations);
+      else setLocationHistory([]);
+    } catch { setLocationHistory([]); }
+    finally { setHistoryLoading(false); }
+  }, [historyDate, patient.id]);
 
   const loadPatientLocation = useCallback(
     async () => {
@@ -1121,6 +1228,7 @@ function PatientCard({
 
         if (!token) {
           setPatientLocation(null);
+          setLocationHistory([]);
           return;
         }
 
@@ -1156,6 +1264,7 @@ function PatientCard({
             "No location available.",
           location: result.location || null,
         });
+        if (!result.available) setLocationHistory([]);
       } catch {
         setPatientLocation({
           available: false,
@@ -1167,7 +1276,7 @@ function PatientCard({
         setLocationLoading(false);
       }
     },
-    [patient.id]
+    [patient.id, loadLocationHistory]
   );
 
   useEffect(() => {
@@ -1179,6 +1288,13 @@ function PatientCard({
 
     return () => clearInterval(interval);
   }, [loadPatientLocation]);
+
+  useEffect(() => {
+    if (!patientLocation?.available) { setLocationHistory([]); return; }
+    let active = true;
+    void getToken().then((token) => { if (active && token) void loadLocationHistory(token); });
+    return () => { active = false; };
+  }, [patientLocation?.available, loadLocationHistory]);
 
   const formatLocationTime = (
     value: string
@@ -1401,6 +1517,24 @@ function PatientCard({
             </Text>
           </Pressable>
         ) : null}
+      </View>
+
+      <View style={styles.locationHistoryCard}>
+        <View style={styles.locationHistoryHeader}>
+          <Text style={styles.locationHistoryTitle}>Location history</Text>
+          <View style={styles.locationDayControls}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Previous day location history" onPress={() => setHistoryDate((current) => { const date = new Date(`${current}T12:00:00`); date.setDate(date.getDate() - 1); return date.toISOString().slice(0, 10); })} style={styles.locationDayButton}><MaterialIcons name="chevron-left" size={22} color={COLORS.primary} /></Pressable>
+            <Text style={styles.locationHistoryDate}>{historyDate}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Next day location history" disabled={historyDate >= new Date().toISOString().slice(0, 10)} onPress={() => setHistoryDate((current) => { const date = new Date(`${current}T12:00:00`); date.setDate(date.getDate() + 1); return date.toISOString().slice(0, 10); })} style={[styles.locationDayButton, historyDate >= new Date().toISOString().slice(0, 10) && styles.locationDayButtonDisabled]}><MaterialIcons name="chevron-right" size={22} color={COLORS.primary} /></Pressable>
+          </View>
+        </View>
+        {historyLoading ? <ActivityIndicator size="small" color={COLORS.primary} /> : locationHistory.length ? locationHistory.map((entry) => (
+          <Pressable key={entry.id} onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${entry.latitude},${entry.longitude}`).catch(() => undefined)} style={styles.locationHistoryRow} accessibilityRole="link" accessibilityLabel={`Open location from ${formatLocationTime(entry.recordedAt)} in maps`}>
+            <MaterialIcons name="place" size={18} color={COLORS.primary} />
+            <View style={styles.locationHistoryDetails}><Text style={styles.locationHistoryTime}>{formatLocationTime(entry.recordedAt)}</Text><Text style={styles.locationHistoryMeta}>{entry.accuracy == null ? "Accuracy not reported" : `Accuracy ±${Math.round(entry.accuracy)} m`}{entry.source ? ` · ${entry.source}` : ""}</Text></View>
+            <MaterialIcons name="open-in-new" size={17} color={COLORS.onSurfaceVariant} />
+          </Pressable>
+        )) : <Text style={styles.locationHistoryEmpty}>No recorded locations for this day.</Text>}
       </View>
 
       {/* Connection Status */}
@@ -1780,6 +1914,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
+  requestCard: { minHeight: 58, backgroundColor: COLORS.surface, borderRadius: 14, borderWidth: 1, borderColor: COLORS.outlineVariant, paddingHorizontal: 12, paddingVertical: 9, flexDirection: "row", alignItems: "center", gap: 10 },
+  requestDetails: { flex: 1 },
+  requestPatientName: { color: COLORS.onSurface, fontSize: 14, fontWeight: "700" },
+  requestStatus: { color: COLORS.onSurfaceVariant, fontSize: 11, marginTop: 3, textTransform: "capitalize" },
+  requestEmptyText: { color: COLORS.onSurfaceVariant, fontSize: 13, paddingVertical: 8 },
+  cancelRequestButton: { minWidth: 76, minHeight: 40, borderRadius: 11, borderWidth: 1, borderColor: COLORS.error, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
+  cancelRequestText: { color: COLORS.error, fontSize: 12, fontWeight: "800" },
+
   addPatientButton: {
     minHeight: 46,
     paddingHorizontal: 13,
@@ -2064,6 +2206,19 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800",
   },
+
+  locationHistoryCard: { borderRadius: 15, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.outlineVariant, padding: 12, marginBottom: 12 },
+  locationHistoryHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 6 },
+  locationHistoryTitle: { color: COLORS.onSurface, fontSize: 13, fontWeight: "800", flexShrink: 1 },
+  locationDayControls: { flexDirection: "row", alignItems: "center", gap: 2 },
+  locationDayButton: { minWidth: 32, minHeight: 32, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: COLORS.greenSoft },
+  locationDayButtonDisabled: { opacity: 0.4 },
+  locationHistoryDate: { color: COLORS.onSurfaceVariant, fontSize: 10, fontWeight: "700" },
+  locationHistoryRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: 1, borderTopColor: COLORS.outlineVariant, paddingVertical: 6 },
+  locationHistoryDetails: { flex: 1 },
+  locationHistoryTime: { color: COLORS.onSurface, fontSize: 11, fontWeight: "700" },
+  locationHistoryMeta: { color: COLORS.onSurfaceVariant, fontSize: 9, marginTop: 2 },
+  locationHistoryEmpty: { color: COLORS.onSurfaceVariant, fontSize: 11, paddingVertical: 8 },
 
   patientConnectionInfo: {
     minHeight: 36,

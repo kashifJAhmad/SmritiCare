@@ -45,7 +45,7 @@ export function createMemoryDeletionCoordinator(dependencies: DeletionDependenci
 const deleteMemoryWithMedia = createMemoryDeletionCoordinator({
   async commitMemoryDeletion(userId, memoryId) {
     return prisma.$transaction(async (transaction) => {
-      const memory = await transaction.memory.findFirst({ where: { id: memoryId, userId } });
+      const memory = await transaction.memory.findFirst({ where: { id: memoryId, userId, deletedAt: null } });
       if (!memory) return false;
 
       const keys = getMemoryMediaObjectKeys(memory);
@@ -55,7 +55,7 @@ const deleteMemoryWithMedia = createMemoryDeletionCoordinator({
           skipDuplicates: true,
         });
       }
-      await transaction.memory.delete({ where: { id: memory.id } });
+      await transaction.memory.update({ where: { id: memory.id }, data: { deletedAt: new Date(), updatedById: userId } });
       return true;
     });
   },

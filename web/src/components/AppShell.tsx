@@ -9,6 +9,7 @@ import {
   Home,
   LayoutDashboard,
   LogOut,
+  MapPin,
   Menu,
   Settings2,
   UserRound,
@@ -31,6 +32,7 @@ const navItems: NavItem[] = [
   { to: "/app/memories", label: "Memories", icon: BookHeart },
   { to: "/app/reminders", label: "Reminders & alerts", icon: Bell },
   { to: "/app/caregiver", label: "Care network", icon: UsersRound },
+  { to: "/app/location", label: "Patient location", icon: MapPin },
   { to: "/app/assistant", label: "AI assistance", icon: Brain },
   { to: "/app/settings", label: "Settings", icon: Settings2 },
 ];
@@ -46,7 +48,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   const { user } = useAuth();
   return (
     <nav aria-label="Main navigation" className="nav-list">
-      {navItems.map(({ to, label, icon: Icon }) => (
+      {navItems.filter(({ to }) => to !== "/app/location" || user?.role === "CAREGIVER").map(({ to, label, icon: Icon }) => (
         <NavLink
           end={to === "/app"}
           key={to}

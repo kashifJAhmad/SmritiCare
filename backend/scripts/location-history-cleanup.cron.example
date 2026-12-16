@@ -1,0 +1,2 @@
+# Run daily at 03:15 server time after the caregiver ecosystem migration is deployed.
+15 3 * * * cd /home/ssm-user/SmritiCare/backend && npm run cleanup:location-history >> /home/ssm-user/SmritiCare/backend/location-history-cleanup.log 2>&1

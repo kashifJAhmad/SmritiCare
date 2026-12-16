@@ -7,7 +7,11 @@
     "dev": "npm run build && node --watch dist/server.js",
     "build": "prisma generate && tsc",
     "start": "node dist/server.js",
-    "test": "npm run build && node tests/storage.service.test.cjs && node tests/memoryDeletion.service.test.cjs && node tests/profileImage.service.test.cjs && node tests/cors.test.cjs && node tests/syncOwnership.test.cjs"
+    "start:staging": "node scripts/start-staging.cjs",
+    "migrate:staging": "node scripts/run-staging-migrate.cjs",
+    "test:staging-config": "node tests/stagingPreflight.test.cjs",
+    "cleanup:location-history": "node dist/scripts/purge-location-history.js",
+    "test": "npm run build && node tests/storage.service.test.cjs && node tests/memoryDeletion.service.test.cjs && node tests/profileImage.service.test.cjs && node tests/cors.test.cjs && node tests/syncOwnership.test.cjs && node tests/caregiverEcosystem.test.cjs && node tests/stagingPreflight.test.cjs"
   },
   "keywords": [],
   "author": "",

@@ -2,6 +2,7 @@ import type {
   AlertItem,
   AuthResponse,
   CaregiverConnection,
+  CaregiverConnectionRequest,
   EmergencyContact,
   MemoryInput,
   MemoryItem,
@@ -181,6 +182,10 @@ export const api = {
   patientMemories: (token: string, patientId: string) =>
     request<{ success: boolean; memories: MemoryItem[] }>(`/api/memories/patient/${encodeURIComponent(patientId)}`, token),
 
+  createPatientMemory: (token: string, patientId: string, input: MemoryInput) => request<{ success: boolean; memory: MemoryItem }>(`/api/memories/patient/${encodeURIComponent(patientId)}`, token, { method: "POST", body: jsonBody(input) }),
+  updatePatientMemory: (token: string, patientId: string, memoryId: string, input: MemoryInput) => request<{ success: boolean; memory: MemoryItem }>(`/api/memories/patient/${encodeURIComponent(patientId)}/${encodeURIComponent(memoryId)}`, token, { method: "PUT", body: jsonBody(input) }),
+  deletePatientMemory: (token: string, patientId: string, memoryId: string) => request<{ success: boolean }>(`/api/memories/patient/${encodeURIComponent(patientId)}/${encodeURIComponent(memoryId)}`, token, { method: "DELETE" }),
+
   createMemory: (token: string, input: MemoryInput) =>
     request<{ success: boolean; memory: MemoryItem }>("/api/memories", token, { method: "POST", body: jsonBody(input) }),
 
@@ -198,6 +203,12 @@ export const api = {
     form.set("type", input.type);
     form.set("file", input.file);
     return request<{ success: boolean; memory: MemoryItem }>("/api/memories/upload", token, { method: "POST", body: form });
+  },
+
+  uploadPatientMemory: (token: string, patientId: string, input: { title: string; description: string; category: string; type: "photo" | "voice"; file: File }) => {
+    const form = new FormData();
+    form.set("title", input.title); form.set("description", input.description); form.set("category", input.category); form.set("type", input.type); form.set("file", input.file);
+    return request<{ success: boolean; memory: MemoryItem }>(`/api/memories/upload/patient/${encodeURIComponent(patientId)}`, token, { method: "POST", body: form });
   },
 
   uploadProfileImage: async (token: string, file: File, expectedUserId: string): Promise<string> => {
@@ -260,10 +271,45 @@ export const api = {
   patientCode: (token: string) => request<{ success: boolean; patientCode: string }>("/api/caregiver-connections/patient-code", token),
 
   connectPatient: (token: string, patientCode: string) =>
-    request<{ success: boolean; connection: CaregiverConnection }>("/api/caregiver-connections/connect-patient", token, { method: "POST", body: jsonBody({ patientCode }) }),
+    request<{ success: boolean; request: CaregiverConnectionRequest; message: string }>("/api/caregiver-connections/connect-patient", token, { method: "POST", body: jsonBody({ patientCode }) }),
+
+  connectionRequests: (token: string, direction: "incoming" | "outgoing") =>
+    request<{ success: boolean; requests: CaregiverConnectionRequest[] }>(`/api/caregiver-ecosystem/connection-requests?direction=${direction}`, token),
+
+  actionConnectionRequest: (token: string, requestId: string, action: "accept" | "reject" | "cancel") =>
+    request<{ success: boolean; request: CaregiverConnectionRequest }>(`/api/caregiver-ecosystem/connection-requests/${encodeURIComponent(requestId)}/${action}`, token, { method: "POST" }),
+
+  caregiverObservations: (token: string, patientId: string) => request<{ success: boolean; observations: Array<{ id: string; patientId: string; caregiverId: string; text: string; category: string | null; status: "ACTIVE" | "ARCHIVED"; createdAt: string; updatedAt: string }> }>(`/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/observations`, token),
+  createCaregiverObservation: (token: string, patientId: string, input: { text: string; category?: string }) => request<{ success: boolean; observation: { id: string; text: string; category: string | null; createdAt: string } }>(`/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/observations`, token, { method: "POST", body: jsonBody(input) }),
+  updateCaregiverObservation: (token: string, patientId: string, id: string, input: { text?: string; category?: string; status?: "ACTIVE" | "ARCHIVED" }) => request<{ success: boolean }>(`/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/observations/${encodeURIComponent(id)}`, token, { method: "PUT", body: jsonBody(input) }),
+  deleteCaregiverObservation: (token: string, patientId: string, id: string) => request<{ success: boolean }>(`/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/observations/${encodeURIComponent(id)}`, token, { method: "DELETE" }),
+  caregiverObservationAudit: (token: string, patientId: string, id: string) => request<{ success: boolean; audit: Array<{ id: string; recordType: string; reason: string | null; createdAt: string }> }>(`/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/observations/${encodeURIComponent(id)}/audit`, token),
+  caregiverAssessments: (token: string, patientId: string) => request<{ success: boolean; assessments: Array<{ id: string; score: number | null; category: string; notes: string | null; reason: string; recordedAt: string; updatedAt: string }> }>(`/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/assessments`, token),
+  createCaregiverAssessment: (token: string, patientId: string, input: { score?: number | null; category: string; notes?: string; reason: string }) => request<{ success: boolean; assessment: { id: string } }>(`/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/assessments`, token, { method: "POST", body: jsonBody(input) }),
+  updateCaregiverAssessment: (token: string, patientId: string, id: string, input: { score?: number | null; category?: string; notes?: string; reason: string }) => request<{ success: boolean; assessment: { id: string } }>(`/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/assessments/${encodeURIComponent(id)}`, token, { method: "PUT", body: jsonBody(input) }),
+  assessmentAudit: (token: string, patientId: string) => request<{ success: boolean; audit: Array<{ id: string; recordType: string; previousValue: unknown; newValue: unknown; reason: string; createdAt: string }> }>(`/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/assessment-audit`, token),
 
   connectCaregiver: (token: string, code: string) =>
     request<{ success: boolean; connection: CaregiverConnection }>("/api/caregiver-connections/connect", token, { method: "POST", body: jsonBody({ code }) }),
+
+  disconnectConnection: (token: string, connectionId: string) =>
+    request<{ success: boolean; result: { id: string; removed: boolean } }>(
+      itemPath("/api/caregiver-connections", connectionId), token, { method: "DELETE" },
+    ),
+
+  patientLocation: (token: string, patientId: string) =>
+    request<{
+      success: boolean;
+      available: boolean;
+      message: string;
+      patient: { id: string; fullName: string };
+      location: { latitude: number; longitude: number; accuracy: number | null; updatedAt: string } | null;
+    }>(`/api/location/patient/${encodeURIComponent(patientId)}`, token),
+
+  patientLocationHistory: (token: string, patientId: string, from: string, to: string) =>
+    request<{ success: boolean; locations: Array<{ id: string; patientId: string; latitude: number; longitude: number; accuracy: number | null; source: string | null; recordedAt: string; receivedAt: string }> }>(
+      `/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/location-history?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&take=200`, token,
+    ),
 };
 
 function isUsableImageUrl(value: unknown): value is string {

@@ -40,6 +40,54 @@ model User {
   memories             Memory[]
   patientLocation      PatientLocation?
   tasks                Task[]
+  sentConnectionRequests CaregiverConnectionRequest[] @relation("ConnectionRequestCaregiver")
+  receivedConnectionRequests CaregiverConnectionRequest[] @relation("ConnectionRequestPatient")
+  actionedConnectionRequests CaregiverConnectionRequest[] @relation("ConnectionRequestActionedBy")
+  createdMemories      Memory[] @relation("MemoryCreatedBy")
+  updatedMemories      Memory[] @relation("MemoryUpdatedBy")
+  caregiverObservations CaregiverObservation[] @relation("ObservationCaregiver")
+  patientObservations  CaregiverObservation[] @relation("ObservationPatient")
+  caregiverObservationAudits CaregiverObservationAuditEntry[] @relation("ObservationAuditCaregiver")
+  patientObservationAudits CaregiverObservationAuditEntry[] @relation("ObservationAuditPatient")
+  caregiverAssessments CaregiverAssessment[] @relation("AssessmentCaregiver")
+  patientAssessments   CaregiverAssessment[] @relation("AssessmentPatient")
+  cognitiveAuditEntries CognitiveAuditEntry[] @relation("CognitiveAuditCaregiver")
+  patientCognitiveAudits CognitiveAuditEntry[] @relation("CognitiveAuditPatient")
+  patientLocationHistory PatientLocationHistory[]
+}
+
+enum ConnectionRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  DISCONNECTED
+}
+
+enum ObservationStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+model CaregiverConnectionRequest {
+  id String @id @default(cuid())
+  caregiverId String
+  patientId String
+  status ConnectionRequestStatus @default(PENDING)
+  requestedAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  acceptedAt DateTime?
+  rejectedAt DateTime?
+  cancelledAt DateTime?
+  disconnectedAt DateTime?
+  actionedById String?
+  caregiver User @relation("ConnectionRequestCaregiver", fields: [caregiverId], references: [id], onDelete: Cascade)
+  patient User @relation("ConnectionRequestPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  actionedBy User? @relation("ConnectionRequestActionedBy", fields: [actionedById], references: [id], onDelete: SetNull)
+
+  @@index([patientId, status, requestedAt])
+  @@index([caregiverId, status, requestedAt])
+  @@index([caregiverId, patientId, status])
 }
 
 model CaregiverPatient {
@@ -111,11 +159,91 @@ model Memory {
   audioUrl    String?
   category    String?
   type        String   @default("text")
+  createdById String?
+  updatedById String?
+  createdByRole UserRole?
+  deletedAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdBy   User? @relation("MemoryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy   User? @relation("MemoryUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([userId, deletedAt, createdAt])
+}
+
+model CaregiverObservation {
+  id String @id @default(cuid())
+  patientId String
+  caregiverId String
+  text String @db.Text
+  category String?
+  status ObservationStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+  patient User @relation("ObservationPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  caregiver User @relation("ObservationCaregiver", fields: [caregiverId], references: [id], onDelete: Cascade)
+  auditEntries CaregiverObservationAuditEntry[]
+
+  @@index([patientId, createdAt])
+  @@index([caregiverId, patientId, createdAt])
+}
+
+model CaregiverObservationAuditEntry {
+  id String @id @default(cuid())
+  observationId String
+  patientId String
+  caregiverId String
+  recordType String
+  previousValue Json?
+  newValue Json
+  reason String? @db.Text
+  createdAt DateTime @default(now())
+  observation CaregiverObservation @relation(fields: [observationId], references: [id], onDelete: Restrict)
+  patient User @relation("ObservationAuditPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  caregiver User @relation("ObservationAuditCaregiver", fields: [caregiverId], references: [id], onDelete: Restrict)
+
+  @@index([observationId, createdAt])
+  @@index([caregiverId, patientId, createdAt])
+}
+
+model CaregiverAssessment {
+  id String @id @default(cuid())
+  patientId String
+  caregiverId String
+  score Int?
+  category String
+  notes String? @db.Text
+  reason String @db.Text
+  recordedAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+  patient User @relation("AssessmentPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  caregiver User @relation("AssessmentCaregiver", fields: [caregiverId], references: [id], onDelete: Cascade)
+  auditEntries CognitiveAuditEntry[]
+
+  @@index([patientId, recordedAt])
+  @@index([caregiverId, patientId, recordedAt])
+}
+
+model CognitiveAuditEntry {
+  id String @id @default(cuid())
+  patientId String
+  caregiverId String
+  assessmentId String?
+  recordType String
+  previousValue Json?
+  newValue Json
+  reason String @db.Text
+  createdAt DateTime @default(now())
+  patient User @relation("CognitiveAuditPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  caregiver User @relation("CognitiveAuditCaregiver", fields: [caregiverId], references: [id], onDelete: Restrict)
+  assessment CaregiverAssessment? @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, createdAt])
+  @@index([assessmentId])
 }
 
 // Durable retry record for S3 cleanup after the owning Memory row is removed.
@@ -184,6 +312,22 @@ model PatientLocation {
   patient   User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
 
   @@index([patientId])
+}
+
+model PatientLocationHistory {
+  id String @id
+  patientId String
+  latitude Float
+  longitude Float
+  accuracy Float?
+  source String?
+  sessionId String?
+  recordedAt DateTime
+  receivedAt DateTime @default(now())
+  patient User @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, recordedAt])
+  @@index([patientId, sessionId, recordedAt])
 }
 
 model Alert {

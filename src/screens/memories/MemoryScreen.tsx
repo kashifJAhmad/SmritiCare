@@ -34,6 +34,7 @@ import {
 } from "../../database/repositories/memoryRepository";
 import { syncManager } from "../../services/syncManager";
 import PatientBottomNav, { PATIENT_BOTTOM_CONTENT_CLEARANCE } from "../../components/PatientBottomNav";
+import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 
 type MemoryType = "text" | "photo" | "voice";
 type SelectedImage = {
@@ -66,11 +67,13 @@ type Memory = {
   imageUrl?: string | null;
   audioUrl?: string | null;
   type?: MemoryType;
+  createdByRole?: "PATIENT" | "CAREGIVER" | null;
   createdAt: string;
 };
 
 type Props = {
   userId?: string;
+  forCaregiver?: boolean;
   onBack?: () => void;
   onHome: () => void;
   onGames: () => void;
@@ -103,6 +106,7 @@ const COLORS = {
 
 export default function MemoryScreen({
   userId,
+  forCaregiver = false,
   onBack,
   onHome,
   onGames,
@@ -115,6 +119,9 @@ export default function MemoryScreen({
   const isMobile = width < 768;
 
   const [memories, setMemories] = useState<Memory[]>([]);
+  const [caregiverPatients, setCaregiverPatients] = useState<Array<{ id: string; fullName: string }>>([]);
+  const [selectedPatientId, setSelectedPatientId] = useState("");
+  const [editingMemoryId, setEditingMemoryId] = useState("");
   const [loading, setLoading] = useState(true);
 
   const [memoryType, setMemoryType] =
@@ -139,9 +146,31 @@ export default function MemoryScreen({
 
   const recording = recorderState.isRecording;
 
-  const loadMemories = useCallback(async () => {
+  const loadMemories = useCallback(async (showLoading = true) => {
     try {
-      setLoading(true);
+      if (showLoading) setLoading(true);
+      if (forCaregiver) {
+        const token = await getToken();
+        if (!token) throw new Error("Please log in again.");
+        const patientsResponse = await fetch(`${API_BASE_URL}/api/caregiver-connections/patients`, { headers: { Authorization: `Bearer ${token}` } });
+        const patientsData = await patientsResponse.json().catch(() => ({}));
+        if (!patientsResponse.ok) throw new Error(patientsData.message || "Unable to load connected patients.");
+        const connectedPatients = (Array.isArray(patientsData.patients) ? patientsData.patients : [])
+          .map((item: any) => item?.patient)
+          .filter((patient: any) => patient && typeof patient.id === "string" && patient.caregiverAccess === true)
+          .map((patient: any) => ({ id: patient.id as string, fullName: String(patient.fullName || "Patient") }));
+        setCaregiverPatients(connectedPatients);
+        const patientId = connectedPatients.some((patient: { id: string }) => patient.id === selectedPatientId)
+          ? selectedPatientId
+          : connectedPatients[0]?.id || "";
+        if (patientId !== selectedPatientId) setSelectedPatientId(patientId);
+        if (!patientId) { setMemories([]); return; }
+        const response = await fetch(`${API_BASE_URL}/api/memories/patient/${encodeURIComponent(patientId)}`, { headers: { Authorization: `Bearer ${token}` } });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || "Unable to load patient memories.");
+        setMemories(Array.isArray(data.memories) ? data.memories : []);
+        return;
+      }
       const targetUserId = userId || "patient_local";
 
       // 1. Instant offline load from SQLite
@@ -177,13 +206,15 @@ export default function MemoryScreen({
     } catch (error) {
       console.error("LOAD MEMORIES ERROR:", error);
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
-  }, [userId]);
+  }, [forCaregiver, selectedPatientId, userId]);
 
   useEffect(() => {
     void loadMemories();
   }, [loadMemories]);
+
+  useForegroundRefresh(() => loadMemories(false), 60_000);
 
   const resetForm = () => {
     setTitle("");
@@ -192,6 +223,7 @@ export default function MemoryScreen({
     setSelectedImage(null);
     setRecordedAudio(null);
     setMemoryType("text");
+    setEditingMemoryId("");
   };
 
   const selectMemoryType = (type: MemoryType) => {
@@ -233,6 +265,18 @@ export default function MemoryScreen({
 
     try {
       setSaving(true);
+      if (forCaregiver) {
+        const token = await getToken();
+        if (!token || !selectedPatientId) throw new Error("Select a connected patient first.");
+        const editing = Boolean(editingMemoryId);
+        const target = `${API_BASE_URL}/api/memories/patient/${encodeURIComponent(selectedPatientId)}${editing ? `/${encodeURIComponent(editingMemoryId)}` : ""}`;
+        const response = await fetch(target, { method: editing ? "PUT" : "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ title: title.trim(), description: description.trim(), category: category.trim() || "Text" }) });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || "Unable to save patient memory.");
+        resetForm(); await loadMemories(false);
+        Alert.alert(editing ? "Memory updated" : "Memory saved", editing ? "The patient's memory was updated." : "The memory was added to the patient's gallery.");
+        return;
+      }
       const targetUserId = userId || "patient_local";
 
       const created = await createMemoryLocally({
@@ -375,7 +419,8 @@ export default function MemoryScreen({
     form.append("category", category.trim() || (memoryType === "photo" ? "Photo" : "Voice"));
     form.append("type", memoryType);
 
-    const response = await apiFetch(`${API_BASE_URL}/api/memories/upload`, {
+    const uploadPath = forCaregiver ? `/api/memories/upload/patient/${encodeURIComponent(selectedPatientId)}` : "/api/memories/upload";
+    const response = await apiFetch(`${API_BASE_URL}${uploadPath}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
       body: form,
@@ -413,6 +458,7 @@ export default function MemoryScreen({
       if (!token) {
         throw new Error("Please log in again.");
       }
+      if (forCaregiver && !selectedPatientId) throw new Error("Select a connected patient first.");
 
       const extension = selectedImage.mimeType === "image/png"
         ? "png"
@@ -528,6 +574,7 @@ export default function MemoryScreen({
       if (!token) {
         throw new Error("Please log in again.");
       }
+      if (forCaregiver && !selectedPatientId) throw new Error("Select a connected patient first.");
 
       const fileName = `memory-${Date.now()}.m4a`;
 
@@ -579,6 +626,16 @@ export default function MemoryScreen({
   const deleteMemory = async (id: string) => {
     const performDelete = async () => {
       try {
+        if (forCaregiver) {
+          const token = await getToken();
+          if (!token || !selectedPatientId) throw new Error("Select a connected patient first.");
+          const response = await fetch(`${API_BASE_URL}/api/memories/patient/${encodeURIComponent(selectedPatientId)}/${encodeURIComponent(id)}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.message || "Unable to delete patient memory.");
+          setMemories((current) => current.filter((memory) => memory.id !== id));
+          Alert.alert("Memory deleted", "The memory was removed from the patient's gallery.");
+          return;
+        }
         const targetUserId = userId || "patient_local";
         await deleteMemoryLocally(targetUserId, id);
 
@@ -670,18 +727,33 @@ export default function MemoryScreen({
             )}
 
             <Text style={styles.title}>
-              My Memories
+              {forCaregiver ? "Patient Memories" : "My Memories"}
             </Text>
 
             <Text style={styles.subtitle}>
-              Save important people, places,
-              moments and stories.
+              {forCaregiver ? "Share a photo, story or voice memory with your patient." : "Save important people, places, moments and stories."}
             </Text>
           </View>
 
-          <View style={styles.card}>
+          {forCaregiver ? (
+            caregiverPatients.length ? (
+              <View style={styles.card}>
+                <Text style={styles.typeLabel}>Select connected patient</Text>
+                <View style={[styles.typeRow, isMobile && styles.typeRowMobile]}>
+                  {caregiverPatients.map((patient) => (
+                    <TypeButton key={patient.id} icon="person" label={patient.fullName} active={selectedPatientId === patient.id} onPress={() => setSelectedPatientId(patient.id)} />
+                  ))}
+                </View>
+                <Text style={styles.date}>New memories are saved to the selected patient's account.</Text>
+              </View>
+            ) : (
+              <View style={styles.card}><Text style={styles.emptyText}>No connected patient with caregiver access is available.</Text></View>
+            )
+          ) : null}
+
+          {(!forCaregiver || Boolean(selectedPatientId)) ? <View style={styles.card}>
             <Text style={styles.cardTitle}>
-              Add a memory
+              {editingMemoryId ? "Edit patient memory" : "Add a memory"}
             </Text>
 
             <Text style={styles.typeLabel}>
@@ -964,7 +1036,7 @@ export default function MemoryScreen({
                 )}
               </>
             )}
-          </View>
+          </View> : null}
 
           <View style={styles.sectionHeader}>
             <View>
@@ -980,7 +1052,7 @@ export default function MemoryScreen({
               </Text>
             </View>
 
-            <Pressable onPress={loadMemories}>
+            <Pressable onPress={() => void loadMemories()}>
               <View style={styles.refreshButton}>
                 <MaterialIcons
                   name="refresh"
@@ -1016,9 +1088,7 @@ export default function MemoryScreen({
               </Text>
 
               <Text style={styles.emptyText}>
-                Add your first memory using
-                text, a photo or a voice
-                recording.
+                {forCaregiver ? "Add a text, photo or voice memory for your patient." : "Add your first memory using text, a photo or a voice recording."}
               </Text>
             </View>
           ) : (
@@ -1068,17 +1138,13 @@ export default function MemoryScreen({
                       </Text>
                     </View>
 
-                    <Pressable
-                      onPress={() =>
-                        deleteMemory(memory.id)
-                      }
-                      style={styles.deleteButton}
-                    >
-                      <MaterialIcons
-                        name="delete-outline"
-                        size={19}
-                        color={COLORS.error}
-                      />
+                    {forCaregiver ? (
+                      <Pressable onPress={() => { setEditingMemoryId(memory.id); setTitle(memory.title); setDescription(memory.description || ""); setCategory(memory.category || ""); setMemoryType("text"); }} style={styles.deleteButton} accessibilityLabel="Edit patient memory">
+                        <MaterialIcons name="edit" size={19} color={COLORS.primary} />
+                      </Pressable>
+                    ) : null}
+                    <Pressable onPress={() => deleteMemory(memory.id)} style={styles.deleteButton} accessibilityLabel="Delete memory">
+                      <MaterialIcons name="delete-outline" size={19} color={COLORS.error} />
                     </Pressable>
                   </View>
 
@@ -1095,6 +1161,8 @@ export default function MemoryScreen({
                       {memory.description}
                     </Text>
                   )}
+
+                  {memory.createdByRole === "CAREGIVER" ? <Text style={styles.date}>Added by your caregiver</Text> : null}
 
                   {memory.type === "voice" &&
                     memory.audioUrl && (
@@ -1137,19 +1205,19 @@ export default function MemoryScreen({
           <View style={styles.bottomSpace} />
         </ScrollView>
 
-        <PatientBottomNav
+        {!forCaregiver ? <PatientBottomNav
           activeTab="memory"
           onHome={onHome}
           onGames={onGames}
           onSchedule={onSchedule}
           onMemory={onMemory}
           onProfile={onProfile}
-        />
+        /> : null}
 
-        <QuickAssist
+        {!forCaregiver ? <QuickAssist
           bottomOffset={84}
           onVoiceAssistant={onVoiceAssistant}
-        />
+        /> : null}
       </View>
     </SafeAreaView>
   );

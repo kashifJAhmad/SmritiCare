@@ -7,6 +7,9 @@ import {
   getPatientMemoriesController,
   getMemoryController,
   updateMemoryController,
+  createPatientMemoryController,
+  updatePatientMemoryController,
+  deletePatientMemoryController,
 } from "../controllers/memory.controller";
 
 const router = Router();
@@ -14,6 +17,9 @@ const router = Router();
 router.use(authenticate);
 
 router.get("/patient/:patientId", getPatientMemoriesController);
+router.post("/patient/:patientId", createPatientMemoryController);
+router.put("/patient/:patientId/:id", updatePatientMemoryController);
+router.delete("/patient/:patientId/:id", deletePatientMemoryController);
 
 router.post("/", createMemoryController);
 router.get("/", getMemoriesController);

@@ -1,21 +1,26 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Alert,
+    ActivityIndicator,
     Image,
+    Modal,
     Platform,
     Pressable,
     ScrollView,
     StyleSheet,
     Text,
+    TextInput,
     View,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { API_BASE_URL } from '../../constants/api';
+import { getToken } from '../../services/authStorage';
+import { apiFetch } from '../../services/offlineApi';
 
 type CaregiverNotesScreenProps = {
     onBack?: () => void;
     onHome?: () => void;
-    onGames?: () => void;
     onSchedule?: () => void;
     onMemory?: () => void;
     onProfile?: () => void;
@@ -61,15 +66,6 @@ const COLORS = {
     outlineVariant: '#C0C9BB',
 };
 
-const PATIENT_IMAGE =
-    'https://lh3.googleusercontent.com/aida-public/AB6AXuAwz6FxdcVdztw0Vu4s1rCodd2LL6gZhb_Q2Ou8k4UJhppjTcSKjG5luO_zgQct2Rdxg2xVJStWiXc1dWw6KXGoaNyEbLyOEoG3gtWxLvzTRKswx8jC0VTvpoIwOZgZURusuzjdJ98weVBSM8aHbsHyAGiwweWfanGEkcQQERj9eWHN1OTExquBdIDAEacVBJ9x2_aDk72-FU0TnV9T7mO_8l2aqW4eoAIUWpNL-OAIC9yUqpmkJ0g';
-
-const PRIYA_IMAGE =
-    'https://lh3.googleusercontent.com/aida-public/AB6AXuBisEyi6TvY9Dl1KWdNAGu1SxwuphMQguPjk88zn-raDf9UTw_AGF1EQrsECgCop366AFzd7UUxl1YjRxK0iygaams3bnzQSPJo3r6ABK_HWvN1rm5egBNy8cmvbpBA2fTdAMU4TNYUSr9XQ5vvWJ7oN70igqdNw99gxNZNoqtK4gYoBkGV4Xo52Yard3jmvTmaLVxjnS4pwJSBoAmwffUyc08ojYdsNHBZGcQm0e1Bca--o9uD2gg';
-
-const MEENA_IMAGE =
-    'https://lh3.googleusercontent.com/aida-public/AB6AXuDqXBkKxkxgtzNKyV2nwQJA_WLWUSfAcuwBXTOCKafOjglU7iSvldiWzUTcofxj2Kbh3eNOpmYarl4A53T4Zv9UYDW2Vylu9Y6XFiaptolKZOULZadyZd4G9DT7VC1snneXyQ8m6T0-NTQQyZEzMJrZpr-2U5GLoTPG1wQfdCWJxg2jLGtvYOlliQFD0SYzp3fKLilXCPx94qe0EwjaTXZXrWwOOn2P6GUTPOP1QYfopF3Q5fkH0q4';
-
 type Note = {
     id: number;
     category: FilterType;
@@ -86,51 +82,7 @@ type Note = {
     icon?: string;
 };
 
-const NOTES: Note[] = [
-    {
-        id: 1,
-        category: 'cognitive',
-        accent: COLORS.primary,
-        time: 'Today, 10:15 AM',
-        tag: 'Cognitive Engagement',
-        tagBackground: COLORS.secondaryContainer,
-        tagText: COLORS.onSecondaryContainer,
-        text:
-            'Ramani completed the tea garden memory activity with great enthusiasm. Recalled childhood stories about Jorhat estate without prompting.',
-        author: 'Priya Sharma',
-        role: 'Daughter',
-        image: PRIYA_IMAGE,
-    },
-    {
-        id: 2,
-        category: 'routine',
-        accent: COLORS.primaryFixedDim,
-        time: 'Today, 08:30 AM',
-        tag: 'Daily Routine',
-        tagBackground: COLORS.surfaceHigh,
-        tagText: COLORS.onSurfaceVariant,
-        text:
-            'Ate full breakfast (poha and warm Assam cardamom tea). Took morning medication promptly with warm water.',
-        author: 'Meena Das',
-        role: 'Companion',
-        image: MEENA_IMAGE,
-    },
-    {
-        id: 3,
-        category: 'routine',
-        accent: COLORS.tertiaryContainer,
-        time: 'Yesterday, 07:45 PM',
-        tag: 'Physical Well-being',
-        tagBackground: COLORS.tertiaryFixed,
-        tagText: COLORS.onTertiaryFixed,
-        text:
-            'Blood pressure normal (125/82). Recommended keeping evening hydration routine consistent before 7 PM.',
-        author: 'Dr. B. Sharma',
-        role: 'Visiting Nurse',
-        initials: 'BS',
-        icon: 'medical-services',
-    },
-];
+const NOTES: Note[] = [];
 
 const FILTERS: { key: FilterType; label: string }[] = [
     { key: 'all', label: 'All Notes' },
@@ -142,7 +94,6 @@ const FILTERS: { key: FilterType; label: string }[] = [
 export default function CaregiverNotesScreen({
     onBack,
     onHome,
-    onGames,
     onSchedule,
     onMemory,
     onProfile,
@@ -157,7 +108,64 @@ export default function CaregiverNotesScreen({
     const [likedNotes, setLikedNotes] = useState<number[]>([]);
     const [acknowledgedNotes, setAcknowledgedNotes] =
         useState<number[]>([]);
-    const [addingNote, setAddingNote] = useState(false);
+    const [patientRows, setPatientRows] = useState<Array<{ id: string; patientId: string; patient?: { fullName?: string } }>>([]);
+    const [selectedPatientId, setSelectedPatientId] = useState('');
+    const [serverObservations, setServerObservations] = useState<Array<{ id: string; text: string; category: string | null; createdAt: string }>>([]);
+    const [observationAudit, setObservationAudit] = useState<Record<string, Array<{ id: string; recordType: string; reason: string | null; createdAt: string }>>>({});
+    const [observationsLoading, setObservationsLoading] = useState(false);
+    const [observationModal, setObservationModal] = useState(false);
+    const [observationText, setObservationText] = useState('');
+    const [observationCategory, setObservationCategory] = useState('Daily activity');
+    const [observationBusy, setObservationBusy] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        void (async () => {
+            try {
+                const token = await getToken();
+                if (!token) return;
+                const response = await apiFetch(`${API_BASE_URL}/api/caregiver-connections/patients`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+                const result = await response.json();
+                if (active && response.ok && result.success) {
+                    const rows = Array.isArray(result.patients) ? result.patients : [];
+                    setPatientRows(rows);
+                    if (rows[0]) setSelectedPatientId(rows[0].patientId);
+                }
+            } catch (error) { console.warn('Unable to load observation patients:', error); }
+        })();
+        return () => { active = false; };
+    }, []);
+
+    const reloadObservations = useCallback(async () => {
+        if (!selectedPatientId) { setServerObservations([]); return; }
+        const token = await getToken();
+        if (!token) return;
+        setObservationsLoading(true);
+        try {
+            const response = await apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(selectedPatientId)}/observations`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.message || 'Unable to load private observations.');
+            setServerObservations(Array.isArray(result.observations) ? result.observations : []);
+        } catch (error) { Alert.alert('Observations', error instanceof Error ? error.message : 'Unable to load observations.'); }
+        finally { setObservationsLoading(false); }
+    }, [selectedPatientId]);
+
+    useEffect(() => { void reloadObservations(); }, [reloadObservations]);
+
+    const toggleObservationAudit = async (observationId: string) => {
+        if (observationAudit[observationId]) {
+            setObservationAudit(current => { const next = { ...current }; delete next[observationId]; return next; });
+            return;
+        }
+        try {
+            const token = await getToken();
+            if (!token || !selectedPatientId) throw new Error('Please log in again.');
+            const response = await apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(selectedPatientId)}/observations/${encodeURIComponent(observationId)}/audit`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.message || 'Unable to load observation history.');
+            setObservationAudit(current => ({ ...current, [observationId]: Array.isArray(result.audit) ? result.audit : [] }));
+        } catch (error) { Alert.alert('Observation history', error instanceof Error ? error.message : 'Unable to load observation history.'); }
+    };
 
     const filteredNotes = useMemo(() => {
         if (selectedFilter === 'all') {
@@ -170,20 +178,24 @@ export default function CaregiverNotesScreen({
     }, [selectedFilter]);
 
     const handleAddObservation = () => {
-        setAddingNote(true);
+        if (onAddObservation) onAddObservation();
+        else if (selectedPatientId) setObservationModal(true);
+        else Alert.alert('No connected patient', 'Connect a patient before adding a private observation.');
+    };
 
-        setTimeout(() => {
-            setAddingNote(false);
-
-            if (onAddObservation) {
-                onAddObservation();
-            } else {
-                Alert.alert(
-                    'Add Caregiver Observation',
-                    'Observation entry will be connected to the caregiver notes system later.',
-                );
-            }
-        }, 300);
+    const saveObservation = async () => {
+        if (!selectedPatientId || !observationText.trim() || observationBusy) return;
+        setObservationBusy(true);
+        try {
+            const token = await getToken();
+            if (!token) throw new Error('Please log in again.');
+            const response = await apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(selectedPatientId)}/observations`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ text: observationText.trim(), category: observationCategory }) });
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.message || 'Unable to save observation.');
+            setObservationText(''); setObservationModal(false); await reloadObservations();
+            Alert.alert('Saved', 'Private caregiver observation saved. It is visible only to your caregiver account.');
+        } catch (error) { Alert.alert('Could not save', error instanceof Error ? error.message : 'Unable to save observation.'); }
+        finally { setObservationBusy(false); }
     };
 
     const toggleLike = (noteId: number) => {
@@ -261,10 +273,7 @@ export default function CaregiverNotesScreen({
                 <View style={styles.patientChip}>
                     <View style={styles.patientInfo}>
                         <View style={styles.patientAvatarWrapper}>
-                            <Image
-                                source={{ uri: PATIENT_IMAGE }}
-                                style={styles.patientAvatar}
-                            />
+                            <View style={styles.patientAvatarPlaceholder}><MaterialIcons name="person" size={24} color={COLORS.primary} /></View>
 
                             <View style={styles.onlineIndicator} />
                         </View>
@@ -272,12 +281,9 @@ export default function CaregiverNotesScreen({
                         <View style={styles.patientTextContainer}>
                             <View style={styles.patientNameRow}>
                                 <Text style={styles.patientName}>
-                                    Ramani Barman
+                                    Connected patient
                                 </Text>
 
-                                <Text style={styles.patientAge}>
-                                    (72 yrs)
-                                </Text>
                             </View>
 
                             <View style={styles.monitoringRow}>
@@ -288,7 +294,7 @@ export default function CaregiverNotesScreen({
                                 />
 
                                 <Text style={styles.monitoringText}>
-                                    Caregiver Active Monitoring
+                                    Patient-linked notes
                                 </Text>
                             </View>
                         </View>
@@ -296,7 +302,7 @@ export default function CaregiverNotesScreen({
 
                     <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="View Ramani Barman full care summary"
+                        accessibilityLabel="View connected patient information"
                         onPress={onPatientInfo}
                         style={({ pressed }) => [
                             styles.infoButton,
@@ -311,18 +317,21 @@ export default function CaregiverNotesScreen({
                     </Pressable>
                 </View>
 
+                <View style={{ marginBottom: 16, padding: 16, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: COLORS.outlineVariant }}>
+                    <Text style={{ color: COLORS.onSurface, fontSize: 19, fontWeight: '700', marginBottom: 10 }}>Private observations</Text>
+                    {patientRows.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false}>{patientRows.map((row) => <Pressable key={row.id} onPress={() => setSelectedPatientId(row.patientId)} style={{ marginRight: 8, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, backgroundColor: selectedPatientId === row.patientId ? COLORS.secondaryContainer : COLORS.surfaceLow }}><Text style={{ color: COLORS.onSurface, fontWeight: '600' }}>{row.patient?.fullName || 'Patient'}</Text></Pressable>)}</ScrollView> : null}
+                    <Text style={{ color: COLORS.secondary, marginTop: 8 }}>Only observations written by this caregiver are shown here.</Text>
+                    {observationsLoading ? <ActivityIndicator style={{ margin: 18 }} color={COLORS.primary} /> : serverObservations.length ? serverObservations.map((item) => <View key={item.id} style={{ marginTop: 12, padding: 13, backgroundColor: COLORS.surfaceLow, borderRadius: 12 }}><Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: '700' }}>{item.category || 'General care'}</Text><Text style={{ color: COLORS.onSurface, fontSize: 16, marginTop: 5 }}>{item.text}</Text><Text style={{ color: COLORS.secondary, fontSize: 12, marginTop: 6 }}>{new Date(item.createdAt).toLocaleString()}</Text><Pressable accessibilityRole="button" onPress={() => void toggleObservationAudit(item.id)}><Text style={{ color: COLORS.primary, marginTop: 8, fontWeight: '700' }}>{observationAudit[item.id] ? 'Hide edit history' : 'View edit history'}</Text></Pressable>{observationAudit[item.id]?.map(entry => <Text key={entry.id} style={{ color: COLORS.secondary, marginTop: 5 }}>{entry.recordType.replace(/_/g, ' ')}{entry.reason ? ` · ${entry.reason}` : ''} · {new Date(entry.createdAt).toLocaleString()}</Text>)}</View>) : <Text style={{ color: COLORS.secondary, marginTop: 12 }}>{selectedPatientId ? 'No private observations have been saved yet.' : 'No connected patient is available.'}</Text>}
+                </View>
+
                 {/* Add Observation */}
                 <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Add caregiver observation"
-                    disabled={addingNote}
                     onPress={handleAddObservation}
                     style={({ pressed }) => [
                         styles.addObservationButton,
-                        addingNote &&
-                        styles.addObservationButtonPressed,
                         pressed &&
-                        !addingNote &&
                         styles.buttonPressed,
                     ]}
                 >
@@ -333,9 +342,7 @@ export default function CaregiverNotesScreen({
                     />
 
                     <Text style={styles.addObservationText}>
-                        {addingNote
-                            ? 'Opening Observation...'
-                            : '+ Add Caregiver Observation'}
+                        '+ Add Caregiver Observation'
                     </Text>
                 </Pressable>
 
@@ -403,7 +410,7 @@ export default function CaregiverNotesScreen({
                             </Text>
 
                             <Text style={styles.metricValue}>
-                                Steady &amp; Vocal
+                                Not connected to records
                             </Text>
                         </View>
                     </View>
@@ -428,7 +435,7 @@ export default function CaregiverNotesScreen({
                                     styles.metricValuePrimary,
                                 ]}
                             >
-                                100% on track
+                                Observation saving unavailable
                             </Text>
                         </View>
                     </View>
@@ -494,9 +501,7 @@ export default function CaregiverNotesScreen({
                     </View>
 
                     <Text style={styles.privacyText}>
-                        Notes are shared privately between authorized
-                        care team members to track qualitative changes
-                        in day-to-day well-being.
+                        Private observations are visible only to the caregiver who wrote them. They are care notes, not medical diagnoses.
                     </Text>
                 </View>
             </ScrollView>
@@ -521,12 +526,6 @@ export default function CaregiverNotesScreen({
                     />
 
                     <NavItem
-                        icon="sports-esports"
-                        label="Games"
-                        onPress={onGames}
-                    />
-
-                    <NavItem
                         icon="notifications-active"
                         label="Remind"
                         onPress={onSchedule}
@@ -546,6 +545,21 @@ export default function CaregiverNotesScreen({
                     />
                 </View>
             </View>
+
+            <Modal visible={observationModal} transparent animationType="slide" onRequestClose={() => setObservationModal(false)}>
+                <View style={{ flex: 1, justifyContent: 'center', padding: 20, backgroundColor: '#0008' }}>
+                    <View style={{ padding: 20, borderRadius: 20, backgroundColor: '#FFFFFF' }}>
+                        <Text style={{ color: COLORS.onSurface, fontSize: 22, fontWeight: '700' }}>Add private observation</Text>
+                        <Text style={{ color: COLORS.secondary, marginTop: 6, marginBottom: 14 }}>This note is visible only to your caregiver account.</Text>
+                        <TextInput value={observationCategory} onChangeText={setObservationCategory} placeholder="Category, e.g. Daily activity" maxLength={80} style={{ borderWidth: 1, borderColor: COLORS.outlineVariant, borderRadius: 12, padding: 12, marginBottom: 10, color: COLORS.onSurface }} />
+                        <TextInput value={observationText} onChangeText={setObservationText} placeholder="Describe what you observed" multiline maxLength={5000} textAlignVertical="top" style={{ minHeight: 120, borderWidth: 1, borderColor: COLORS.outlineVariant, borderRadius: 12, padding: 12, color: COLORS.onSurface }} />
+                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+                            <Pressable onPress={() => setObservationModal(false)} style={{ flex: 1, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: COLORS.outlineVariant, alignItems: 'center' }}><Text style={{ color: COLORS.primary, fontWeight: '700' }}>Cancel</Text></Pressable>
+                            <Pressable disabled={observationBusy || !observationText.trim()} onPress={() => void saveObservation()} style={{ flex: 1, padding: 14, borderRadius: 12, backgroundColor: COLORS.primary, alignItems: 'center', opacity: observationBusy || !observationText.trim() ? 0.6 : 1 }}><Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{observationBusy ? 'Saving…' : 'Save note'}</Text></Pressable>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 }
@@ -870,6 +884,15 @@ const styles = StyleSheet.create({
         width: 56,
         height: 56,
         borderRadius: 28,
+    },
+
+    patientAvatarPlaceholder: {
+        width: 56,
+        height: 56,
+        borderRadius: 28,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: COLORS.secondaryContainer,
     },
 
     onlineIndicator: {

@@ -7,6 +7,7 @@ import { AuthPage } from "./pages/AuthPage";
 import { CaregiverPage } from "./pages/CaregiverPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LandingPage } from "./pages/LandingPage";
+import { LocationPage } from "./pages/LocationPage";
 import { MemoriesPage } from "./pages/MemoriesPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { ProfilePage } from "./pages/ProfilePage";
@@ -44,6 +45,7 @@ function AppRoutes() {
         <Route path="memories" element={<MemoriesPage />} />
         <Route path="reminders" element={<RemindersPage />} />
         <Route path="caregiver" element={<CaregiverPage />} />
+        <Route path="location" element={<LocationPage />} />
         <Route path="assistant" element={<AssistantPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>

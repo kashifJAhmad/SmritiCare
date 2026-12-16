@@ -177,6 +177,7 @@ type Screen =
   | "caregiver-reminders"
   | "caregiver-cognitive-progress"
   | "caregiver-notes"
+  | "caregiver-memory"
 
   // ----------------------------------------------------------
   // Game screens
@@ -695,7 +696,22 @@ function AppContent() {
         onNotes={() => {
           setScreen("caregiver-notes");
         }}
+        onPatientMemories={() => setScreen("caregiver-memory")}
         onLogout={handleLogout}
+      />
+    );
+  }
+
+  if (screen === "caregiver-memory") {
+    return (
+      <MemoryScreen
+        forCaregiver
+        onBack={() => setScreen("caregiver-dashboard")}
+        onHome={() => setScreen("caregiver-dashboard")}
+        onGames={() => setScreen("caregiver-dashboard")}
+        onSchedule={() => setScreen("caregiver-reminders")}
+        onMemory={() => setScreen("caregiver-memory")}
+        onProfile={() => setScreen("caregiver-profile")}
       />
     );
   }
@@ -739,9 +755,6 @@ function AppContent() {
         onHome={() => {
           setScreen("caregiver-dashboard");
         }}
-        onGames={() => {
-          setScreen("caregiver-dashboard");
-        }}
         onSchedule={() => {
           setScreen("caregiver-reminders");
         }}
@@ -766,9 +779,6 @@ function AppContent() {
           setScreen("caregiver-dashboard");
         }}
         onHome={() => {
-          setScreen("caregiver-dashboard");
-        }}
-        onGames={() => {
           setScreen("caregiver-dashboard");
         }}
         onSchedule={() => {

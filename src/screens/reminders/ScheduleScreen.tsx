@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import QuickAssist from '../../components/QuickAssist';
 import PatientBottomNav, { PATIENT_BOTTOM_CONTENT_CLEARANCE } from '../../components/PatientBottomNav';
+import { useForegroundRefresh } from '../../hooks/useForegroundRefresh';
 
 import { getToken } from '../../services/authStorage';
 import { API_BASE_URL } from '../../constants/api';
@@ -506,9 +507,9 @@ export default function ScheduleScreen({
   // LOAD TASKS
   // ==========================================================
 
-  const loadTasks = useCallback(async () => {
+  const loadTasks = useCallback(async (showLoading = true) => {
     try {
-      setLoading(true);
+      if (showLoading) setLoading(true);
       const targetUserId = userId || 'patient_local';
 
       // 1. Instant offline load from SQLite
@@ -591,13 +592,15 @@ export default function ScheduleScreen({
       } catch (error) {
         console.warn('COULD NOT READ SCHEDULED REMINDERS:', error);
       }
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
   }, [refreshScheduledReminderTasks, syncLocalNotifications, userId]);
 
   useEffect(() => {
     void loadTasks();
   }, [loadTasks]);
+
+  useForegroundRefresh(() => loadTasks(false), 60_000);
 
   // ==========================================================
   // RENEW REPEATING TASKS AFTER MIDNIGHT
@@ -1591,9 +1594,7 @@ export default function ScheduleScreen({
             style={
               styles.headerRefresh
             }
-            onPress={
-              loadTasks
-            }
+            onPress={() => void loadTasks()}
             accessibilityRole="button"
             accessibilityLabel="Refresh schedule"
           >

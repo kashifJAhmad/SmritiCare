@@ -68,7 +68,7 @@ export function DashboardPage() {
       issues,
     };
   }, [token, user]);
-  const { data, loading, error, reload } = useResource(load);
+  const { data, loading, error, reload } = useResource(load, 30_000);
 
   if (loading) return <LoadingState />;
   if (error) return <ErrorState message={error} onRetry={reload} />;

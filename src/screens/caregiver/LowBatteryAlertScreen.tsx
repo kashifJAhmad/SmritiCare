@@ -59,7 +59,6 @@ type MaterialIconName = string;
 type CaregiverDashboardScreenProps = {
   onBack?: () => void;
   onHome?: () => void;
-  onGames?: () => void;
   onSchedule?: () => void;
   onMemory?: () => void;
   onProfile?: () => void;
@@ -243,7 +242,6 @@ function extractPatients(result: any): ConnectedPatient[] {
 export default function CaregiverDashboardScreen({
   onBack,
   onHome,
-  onGames,
   onSchedule,
   onMemory,
   onProfile,
@@ -376,7 +374,7 @@ export default function CaregiverDashboardScreen({
       }
 
       const response = await apiFetch(
-        `${API_BASE_URL}/api/caregiver-connections/connect-patient`,
+        `${API_BASE_URL}/api/caregiver-ecosystem/connection-requests`,
         {
           method: "POST",
           headers: {
@@ -405,8 +403,8 @@ export default function CaregiverDashboardScreen({
       await loadPatients();
 
       showMessage(
-        "Patient Connected",
-        "The patient has been successfully added to your care list."
+        "Request Sent",
+        "The request is pending. The patient must accept before the account is connected."
       );
     } catch (error) {
       showMessage(
@@ -861,12 +859,6 @@ export default function CaregiverDashboardScreen({
           label="Home"
           active
           onPress={onHome}
-        />
-
-        <BottomNavItem
-          icon="sports-esports"
-          label="Games"
-          onPress={onGames}
         />
 
         <BottomNavItem

@@ -6,7 +6,10 @@ import {
   getPatientMemoriesForCaregiver,
   getMemoryById,
   updateMemory,
+  createMemoryForPatient,
+  updateMemoryForPatient,
 } from "../services/memory.service";
+import { softDeleteCaregiverMemory } from "../services/caregiverMemory.service";
 import { AuthenticatedRequest } from "../middleware/auth.middleware";
 import { serializeMemoriesMedia, serializeMemoryMedia } from "../services/storage.service";
 
@@ -16,6 +19,36 @@ export async function getPatientMemoriesController(req: AuthenticatedRequest, re
     const memories = await getPatientMemoriesForCaregiver(req.userId, req.params.patientId);
     return res.json({ success: true, memories: await serializeMemoriesMedia(memories) });
   } catch (error) { return res.status(403).json({ success: false, message: error instanceof Error ? error.message : "Unable to load patient memories." }); }
+}
+
+export async function createPatientMemoryController(req: AuthenticatedRequest, res: Response) {
+  try {
+    if (!req.userId) return res.status(401).json({ success: false, message: "Authentication required." });
+    const patientId = req.params.patientId;
+    if (!patientId || Array.isArray(patientId)) return res.status(400).json({ success: false, message: "Patient ID is required." });
+    const memory = await createMemoryForPatient(req.userId, patientId, req.body || {});
+    return res.status(201).json({ success: true, memory: await serializeMemoryMedia(memory) });
+  } catch (error) { return res.status(400).json({ success: false, message: error instanceof Error ? error.message : "Unable to create patient memory." }); }
+}
+
+export async function updatePatientMemoryController(req: AuthenticatedRequest, res: Response) {
+  try {
+    if (!req.userId) return res.status(401).json({ success: false, message: "Authentication required." });
+    const patientId = req.params.patientId; const memoryId = req.params.id;
+    if (!patientId || Array.isArray(patientId) || !memoryId || Array.isArray(memoryId)) return res.status(400).json({ success: false, message: "Patient and memory IDs are required." });
+    const memory = await updateMemoryForPatient(req.userId, patientId, memoryId, req.body || {});
+    return res.json({ success: true, memory: await serializeMemoryMedia(memory) });
+  } catch (error) { return res.status(400).json({ success: false, message: error instanceof Error ? error.message : "Unable to update patient memory." }); }
+}
+
+export async function deletePatientMemoryController(req: AuthenticatedRequest, res: Response) {
+  try {
+    if (!req.userId) return res.status(401).json({ success: false, message: "Authentication required." });
+    const patientId = req.params.patientId; const memoryId = req.params.id;
+    if (!patientId || Array.isArray(patientId) || !memoryId || Array.isArray(memoryId)) return res.status(400).json({ success: false, message: "Patient and memory IDs are required." });
+    const result = await softDeleteCaregiverMemory(req.userId, patientId, memoryId);
+    return res.json({ success: true, result, message: result.mediaCleanupPending ? "Memory removed; private media cleanup is queued for retry." : "Memory deleted." });
+  } catch (error) { return res.status(400).json({ success: false, message: error instanceof Error ? error.message : "Unable to delete patient memory." }); }
 }
 
 function getMemoryId(req: Request): string | null {

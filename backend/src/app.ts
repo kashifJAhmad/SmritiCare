@@ -14,6 +14,7 @@ import locationRoutes from "./routes/location.routes";
 import gameRoutes from "./routes/game.routes";
 import syncRoutes from "./routes/sync.routes";
 import alertRoutes from "./routes/alert.routes";
+import caregiverEcosystemRoutes from "./routes/caregiverEcosystem.routes";
 
 const app = express();
 
@@ -66,6 +67,8 @@ app.use(
   "/api/caregiver-connections",
   caregiverConnectionRoutes,
 );
+
+app.use("/api/caregiver-ecosystem", caregiverEcosystemRoutes);
 
 app.use("/api/tasks", taskRoutes);
 

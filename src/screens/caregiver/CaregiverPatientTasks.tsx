@@ -18,6 +18,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { API_BASE_URL } from "../../constants/api";
 import { getToken } from "../../services/authStorage";
+import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 
 type RepeatType = "NONE" | "DAILY" | "WEEKLY" | "MONTHLY";
 
@@ -274,6 +275,8 @@ export default function CaregiverPatientTasks({
   useEffect(() => {
     loadTasks();
   }, [loadTasks]);
+
+  useForegroundRefresh(() => loadTasks(true), 60_000);
 
   const resetForm = () => {
     setEditingTask(null);

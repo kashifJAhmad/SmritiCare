@@ -1,14 +1,21 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { API_BASE_URL } from "../../constants/api";
+import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
+import { getToken } from "../../services/authStorage";
+import { apiFetch } from "../../services/offlineApi";
 
 const COLORS = {
   background: "#F4FAFF",
@@ -44,12 +51,9 @@ type MaterialIconName = string;
 type CognitiveProgressScreenProps = {
   onBack?: () => void;
   onHome?: () => void;
-  onGames?: () => void;
   onSchedule?: () => void;
   onMemory?: () => void;
   onProfile?: () => void;
-  onActivityHistory?: () => void;
-  onDownloadSummary?: () => void;
 };
 
 type Category = {
@@ -59,81 +63,165 @@ type Category = {
   description: string;
 };
 
-const categories: Category[] = [
-  {
-    title: "Memory",
-    score: 82,
-    icon: "psychology",
-    description:
-      "Consistent recall of family members & daily tea routine.",
-  },
-  {
-    title: "Attention / Concentration",
-    score: 76,
-    icon: "center-focus-strong",
-    description:
-      "Good focus during morning card match sessions.",
-  },
-  {
-    title: "Pattern Recognition",
-    score: 88,
-    icon: "grid-view",
-    description:
-      "High accuracy in identifying traditional Assamese textile patterns.",
-  },
-  {
-    title: "Object Recognition",
-    score: 84,
-    icon: "category",
-    description:
-      "Prompt recognition of household items like bell-metal utensils and hand fans.",
-  },
-  {
-    title: "Routine Recall",
-    score: 75,
-    icon: "schedule",
-    description:
-      "Improving morning sequence recall with warm audio cues.",
-  },
-];
+type ConnectedPatient = {
+  id: string;
+  patientId: string;
+  patient?: { id: string; fullName: string; age?: number | null };
+};
+
+type CognitiveRecord = {
+  id: string;
+  score: number;
+  memory?: number | null;
+  attention?: number | null;
+  reaction?: number | null;
+  recordedAt: string;
+};
+
+type GameRecord = {
+  id: string;
+  score: number;
+  duration?: number | null;
+  playedAt: string;
+  game?: { name?: string };
+};
+
+type CaregiverAssessmentRecord = { id: string; score: number | null; category: string; notes: string | null; reason: string; recordedAt: string };
+type CaregiverAuditRecord = { id: string; recordType: string; reason: string; createdAt: string };
 
 const filterOptions = ["7 Days", "30 Days", "All-Time"];
 
 export default function CognitiveProgressScreen({
   onBack,
   onHome,
-  onGames,
   onSchedule,
   onMemory,
   onProfile,
-  onActivityHistory,
-  onDownloadSummary,
 }: CognitiveProgressScreenProps) {
   const insets = useSafeAreaInsets();
 
   const [selectedFilter, setSelectedFilter] =
     useState("7 Days");
 
-  const handleHistory = () => {
-    if (onActivityHistory) {
-      onActivityHistory();
-    } else {
-      Alert.alert(
-        "Activity History",
-        "Activity history will be available here."
-      );
+  const [patients, setPatients] = useState<ConnectedPatient[]>([]);
+  const [selectedPatientId, setSelectedPatientId] = useState("");
+  const [scores, setScores] = useState<CognitiveRecord[]>([]);
+  const [gameResults, setGameResults] = useState<GameRecord[]>([]);
+  const [loadingProgress, setLoadingProgress] = useState(true);
+  const [progressError, setProgressError] = useState<string | null>(null);
+  const [assessments, setAssessments] = useState<CaregiverAssessmentRecord[]>([]);
+  const [assessmentAudit, setAssessmentAudit] = useState<CaregiverAuditRecord[]>([]);
+  const [assessmentModalVisible, setAssessmentModalVisible] = useState(false);
+  const [editingAssessmentId, setEditingAssessmentId] = useState<string | null>(null);
+  const [assessmentCategory, setAssessmentCategory] = useState("Daily activity");
+  const [assessmentScore, setAssessmentScore] = useState("");
+  const [assessmentNotes, setAssessmentNotes] = useState("");
+  const [assessmentReason, setAssessmentReason] = useState("");
+  const [savingAssessment, setSavingAssessment] = useState(false);
+
+  const loadProgress = useCallback(async () => {
+    const token = await getToken();
+    if (!token) {
+      setProgressError("Please sign in again to view patient progress.");
+      setLoadingProgress(false);
+      return;
     }
+
+    try {
+      const patientResponse = await apiFetch(`${API_BASE_URL}/api/caregiver-connections/patients`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      });
+      const patientBody = await patientResponse.json();
+      if (!patientResponse.ok || !patientBody.success) throw new Error(patientBody.message || "Unable to load connected patients.");
+      const connected = Array.isArray(patientBody.patients) ? patientBody.patients as ConnectedPatient[] : [];
+      setPatients(connected);
+      const selected = connected.find((item) => item.patientId === selectedPatientId || item.patient?.id === selectedPatientId) || connected[0];
+      if (!selected) {
+        setSelectedPatientId("");
+        setScores([]);
+        setGameResults([]);
+        setAssessments([]);
+        setAssessmentAudit([]);
+        setProgressError(null);
+        return;
+      }
+      const patientId = selected.patientId || selected.patient?.id;
+      if (!patientId) throw new Error("The connected patient record is incomplete.");
+      if (patientId !== selectedPatientId) setSelectedPatientId(patientId);
+
+      const [scoresResponse, gamesResponse, assessmentsResponse, auditResponse] = await Promise.all([
+        apiFetch(`${API_BASE_URL}/api/games/patient/${encodeURIComponent(patientId)}/cognitive-scores`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        }),
+        apiFetch(`${API_BASE_URL}/api/games/patient/${encodeURIComponent(patientId)}/results`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        }),
+        apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/assessments`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }),
+        apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(patientId)}/assessment-audit`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }),
+      ]);
+      const [scoresBody, gamesBody, assessmentsBody, auditBody] = await Promise.all([scoresResponse.json(), gamesResponse.json(), assessmentsResponse.json(), auditResponse.json()]);
+      if (!scoresResponse.ok || !scoresBody.success) throw new Error(scoresBody.message || "Unable to load cognitive scores. Check that patient sharing is enabled.");
+      if (!gamesResponse.ok || !gamesBody.success) throw new Error(gamesBody.message || "Unable to load completed game activities.");
+      if (!assessmentsResponse.ok || !assessmentsBody.success) throw new Error(assessmentsBody.message || "Unable to load caregiver assessments.");
+      if (!auditResponse.ok || !auditBody.success) throw new Error(auditBody.message || "Unable to load assessment audit history.");
+      setScores(Array.isArray(scoresBody.scores) ? scoresBody.scores : []);
+      setGameResults(Array.isArray(gamesBody.results) ? gamesBody.results : []);
+      setAssessments(Array.isArray(assessmentsBody.assessments) ? assessmentsBody.assessments : []);
+      setAssessmentAudit(Array.isArray(auditBody.audit) ? auditBody.audit : []);
+      setProgressError(null);
+    } catch (error) {
+      setProgressError(error instanceof Error ? error.message : "Unable to load patient progress.");
+    } finally {
+      setLoadingProgress(false);
+    }
+  }, [selectedPatientId]);
+
+  useEffect(() => {
+    loadProgress().catch(() => undefined);
+  }, [loadProgress]);
+  useForegroundRefresh(loadProgress, 60_000);
+
+  const selectedPatient = patients.find((item) => item.patientId === selectedPatientId || item.patient?.id === selectedPatientId);
+  const latestScore = scores[0];
+  const visibleGameResults = useMemo(() => {
+    const now = Date.now();
+    const cutoff = selectedFilter === "7 Days" ? 7 : selectedFilter === "30 Days" ? 30 : null;
+    return gameResults.filter((result) => !cutoff || now - Date.parse(result.playedAt) <= cutoff * 24 * 60 * 60 * 1000);
+  }, [gameResults, selectedFilter]);
+  const scoreCategories: Category[] = latestScore ? [
+    ...(typeof latestScore.memory === "number" ? [{ title: "Memory", score: latestScore.memory, icon: "psychology", description: "Latest recorded memory practice dimension." }] : []),
+    ...(typeof latestScore.attention === "number" ? [{ title: "Attention", score: latestScore.attention, icon: "center-focus-strong", description: "Latest recorded attention practice dimension." }] : []),
+    ...(typeof latestScore.reaction === "number" ? [{ title: "Reaction", score: latestScore.reaction, icon: "flash-on", description: "Latest recorded reaction practice dimension." }] : []),
+  ] : [];
+  const displayScore = latestScore ? Math.max(0, Math.min(100, Math.round(latestScore.score))) : null;
+
+  const beginAssessment = (record?: CaregiverAssessmentRecord) => {
+    setEditingAssessmentId(record?.id || null);
+    setAssessmentCategory(record?.category || "Daily activity");
+    setAssessmentScore(record?.score == null ? "" : String(record.score));
+    setAssessmentNotes(record?.notes || "");
+    setAssessmentReason("");
+    setAssessmentModalVisible(true);
   };
 
-  const handleDownload = () => {
-    if (onDownloadSummary) {
-      onDownloadSummary();
-    } else {
-      Alert.alert(
-        "Care Summary",
-        "Care summary download will be connected by the backend integration."
-      );
-    }
+  const saveAssessment = async () => {
+    if (!selectedPatientId || !assessmentCategory.trim() || !assessmentReason.trim() || savingAssessment) return;
+    const score = assessmentScore.trim() ? Number(assessmentScore) : null;
+    if (score !== null && (!Number.isInteger(score) || score < 0 || score > 100)) { Alert.alert("Check score", "Enter a whole number from 0 to 100, or leave the score blank."); return; }
+    setSavingAssessment(true);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const editing = Boolean(editingAssessmentId);
+      const url = `${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(selectedPatientId)}/assessments${editing ? `/${encodeURIComponent(editingAssessmentId!)}` : ""}`;
+      const response = await apiFetch(url, { method: editing ? "PUT" : "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ score, category: assessmentCategory.trim(), notes: assessmentNotes.trim(), reason: assessmentReason.trim() }) });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "Unable to save this assessment.");
+      setAssessmentModalVisible(false);
+      await loadProgress();
+      Alert.alert("Saved", editing ? "The correction and its audit record were saved." : "Caregiver assessment saved separately from the patient's game scores.");
+    } catch (error) { Alert.alert("Assessment", error instanceof Error ? error.message : "Unable to save this assessment."); }
+    finally { setSavingAssessment(false); }
   };
 
   return (
@@ -217,14 +305,14 @@ export default function CognitiveProgressScreen({
                 style={styles.patientName}
                 numberOfLines={1}
               >
-                Ramani Barman
+                {selectedPatient?.patient?.fullName || (loadingProgress ? "Loading patient…" : "No patient selected")}
               </Text>
 
               <View style={styles.performanceRow}>
                 <View style={styles.performanceDot} />
 
                 <Text style={styles.performanceText}>
-                  72 years • 7-Day Performance
+                  {selectedPatient?.patient?.age ? `${selectedPatient.patient.age} years • ` : ""}{scores.length} recorded practice scores
                 </Text>
               </View>
             </View>
@@ -238,6 +326,15 @@ export default function CognitiveProgressScreen({
             />
           </View>
         </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {patients.map((item) => {
+            const id = item.patientId || item.patient?.id;
+            if (!id) return null;
+            const selected = id === selectedPatientId;
+            return <Pressable key={item.id} onPress={() => setSelectedPatientId(id)} style={({ pressed }) => [styles.filterPill, selected ? styles.filterPillSelected : styles.filterPillUnselected, pressed && styles.pressed]}><Text style={[styles.filterText, selected ? styles.filterTextSelected : styles.filterTextUnselected]}>{item.patient?.fullName || "Connected patient"}</Text></Pressable>;
+          })}
+        </ScrollView>
 
         {/* Page Title */}
 
@@ -318,7 +415,7 @@ export default function CognitiveProgressScreen({
           <View style={styles.scoreHeader}>
             <View style={styles.scoreHeading}>
               <Text style={styles.scoreLabel}>
-                OVERALL ENGAGEMENT
+                PRACTICE RECORD
               </Text>
 
               <Text style={styles.scoreCardTitle}>
@@ -327,14 +424,8 @@ export default function CognitiveProgressScreen({
             </View>
 
             <View style={styles.trendBadge}>
-              <MaterialIcons
-                name="trending-up"
-                size={17}
-                color={COLORS.primary}
-              />
-
               <Text style={styles.trendText}>
-                +4%
+                {scores.length} records
               </Text>
             </View>
           </View>
@@ -351,7 +442,7 @@ export default function CognitiveProgressScreen({
                   {
                     transform: [
                       {
-                        rotate: `${(82 / 100) * 360}deg`,
+                        rotate: `${((displayScore ?? 0) / 100) * 360}deg`,
                       },
                     ],
                   },
@@ -360,7 +451,7 @@ export default function CognitiveProgressScreen({
 
               <View style={styles.progressInner}>
                 <Text style={styles.scoreNumber}>
-                  82
+                  {displayScore ?? "—"}
                 </Text>
 
                 <Text style={styles.scoreOutOf}>
@@ -373,24 +464,23 @@ export default function CognitiveProgressScreen({
 
             <View style={styles.scoreDescription}>
               <View style={styles.doingGreatRow}>
-                <MaterialIcons
-                  name="check-circle"
+                  <MaterialIcons
+                  name="history"
                   size={20}
                   color={COLORS.primary}
                 />
 
                 <Text style={styles.doingGreat}>
-                  Doing Great
+                  {latestScore ? "Latest practice" : "No score yet"}
                 </Text>
               </View>
 
               <Text style={styles.descriptionText}>
-                Memory & attention scores are stable and
-                responsive during routine hours.
+                {latestScore ? "This is a game-practice score, not a medical assessment." : "A score will appear after the patient completes a supported game."}
               </Text>
 
               <Text style={styles.weekComparison}>
-                4% higher than last week
+                {latestScore ? new Date(latestScore.recordedAt).toLocaleDateString() : "No completed sessions recorded"}
               </Text>
             </View>
           </View>
@@ -412,8 +502,7 @@ export default function CognitiveProgressScreen({
               </Text>
 
               <Text style={styles.contextText}>
-                Active play during calm morning hours
-                strengthens daily recall.
+                Practice results describe game activity only. They do not diagnose dementia or measure clinical cognitive ability.
               </Text>
             </View>
           </View>
@@ -437,183 +526,62 @@ export default function CognitiveProgressScreen({
 
             <View style={styles.focusBadge}>
               <Text style={styles.focusAreas}>
-                5 areas
+              {scoreCategories.length} areas
               </Text>
             </View>
           </View>
 
-          {categories.map((category) => (
+          {scoreCategories.map((category) => (
             <CategoryCard
               key={category.title}
               category={category}
             />
           ))}
+          {!scoreCategories.length ? <Text style={styles.categoryDescription}>No separate memory, attention, or reaction values have been recorded for this patient yet.</Text> : null}
         </View>
-
-        {/* ============================================================ */}
-        {/* AI Adaptive Difficulty                                        */}
-        {/* ============================================================ */}
 
         <View style={styles.aiCard}>
-          <View style={styles.aiHeader}>
-            <View style={styles.aiTitleRow}>
-              <View style={styles.aiIcon}>
-                <MaterialIcons
-                  name="smart-toy"
-                  size={23}
-                  color={COLORS.primary}
-                />
-              </View>
-
-              <View style={styles.aiTitleContainer}>
-                <Text style={styles.aiLabel}>
-                  PERSONALIZED SUPPORT
-                </Text>
-
-                <Text style={styles.aiTitle}>
-                  AI Adaptive Difficulty
-                </Text>
-              </View>
+          <Text style={styles.sectionLabel}>COMPLETED ACTIVITIES</Text>
+          <Text style={styles.sectionTitle}>Recent game practice</Text>
+          {loadingProgress ? <ActivityIndicator color={COLORS.primary} /> : progressError ? <Text style={styles.categoryDescription}>{progressError}</Text> : !selectedPatient ? <Text style={styles.categoryDescription}>No connected patients are available.</Text> : visibleGameResults.length ? visibleGameResults.slice(0, 12).map((result) => (
+            <View key={result.id} style={styles.categoryCard}>
+              <Text style={styles.categoryTitle}>{(result.game?.name || "Cognitive game").replace(/-/g, " ")}</Text>
+              <Text style={styles.categoryDescription}>{result.score} points{result.duration ? ` · ${Math.round(result.duration / 60)} min` : ""} · {new Date(result.playedAt).toLocaleDateString()}</Text>
             </View>
-
-            <View style={styles.activeBadge}>
-              <View style={styles.activeBadgeDot} />
-
-              <Text style={styles.activeBadgeText}>
-                Active
-              </Text>
-            </View>
-          </View>
-
-          {/* Level Matrix */}
-
-          <View style={styles.levelRow}>
-            <View style={styles.levelCard}>
-              <Text style={styles.levelLabel}>
-                CURRENT LEVEL
-              </Text>
-
-              <Text style={styles.levelNumber}>
-                Level 3
-              </Text>
-
-              <Text style={styles.levelDescription}>
-                Moderate challenge
-              </Text>
-            </View>
-
-            <View style={styles.levelCard}>
-              <Text style={styles.levelLabel}>
-                RECOMMENDED
-              </Text>
-
-              <Text
-                style={[
-                  styles.levelNumber,
-                  styles.recommendedLevel,
-                ]}
-              >
-                Level 3
-              </Text>
-
-              <Text style={styles.levelDescription}>
-                Maintain current pace
-              </Text>
-            </View>
-          </View>
-
-          {/* AI Insights */}
-
-          <View style={styles.insightsBox}>
-            <View style={styles.insightRow}>
-              <View style={styles.insightIcon}>
-                <MaterialIcons
-                  name="insights"
-                  size={19}
-                  color={COLORS.primary}
-                />
-              </View>
-
-              <Text style={styles.insightText}>
-                Difficulty is automatically adapted based
-                on recent accuracy (
-                <Text style={styles.boldText}>
-                  84% avg
-                </Text>
-                ) and response time (
-                <Text style={styles.boldText}>
-                  4.2s
-                </Text>
-                ).
-              </Text>
-            </View>
-
-            <View style={styles.insightRow}>
-              <View style={styles.insightIcon}>
-                <MaterialIcons
-                  name="recommend"
-                  size={19}
-                  color={COLORS.primary}
-                />
-              </View>
-
-              <Text style={styles.secondaryInsightText}>
-                <Text style={styles.boldText}>
-                  Recommendation:
-                </Text>{" "}
-                Continue Level 3 Memory activities.
-                Patient maintains stable confidence.
-              </Text>
-            </View>
-
-            <Text style={styles.nonDiagnosticText}>
-              Non-diagnostic cognitive engagement insight.
-            </Text>
-          </View>
+          )) : <Text style={styles.categoryDescription}>No completed games in this time period.</Text>}
+          <Text style={styles.nonDiagnosticText}>Game scores describe practice performance only. They are not diagnoses, a dementia stage, or a clinically validated assessment.</Text>
         </View>
-
+        <View style={styles.aiCard}>
+          <Text style={styles.sectionLabel}>SEPARATE CAREGIVER RECORDS</Text>
+          <Text style={styles.sectionTitle}>Caregiver assessments</Text>
+          <Text style={styles.categoryDescription}>These do not change the patient's original game results and are not a clinical diagnosis.</Text>
+          <Pressable onPress={() => beginAssessment()} style={({ pressed }) => [styles.primaryButton, pressed && styles.buttonPressed]}><MaterialIcons name="add" size={22} color={COLORS.onPrimary} /><Text style={styles.primaryButtonText}>Add assessment</Text></Pressable>
+          {assessments.map((record) => <View key={record.id} style={styles.categoryCard}><Text style={styles.categoryTitle}>{record.category}{record.score === null ? "" : ` · ${record.score}/100`}</Text>{record.notes ? <Text style={styles.categoryDescription}>{record.notes}</Text> : null}<Text style={styles.categoryDescription}>{record.reason} · {new Date(record.recordedAt).toLocaleDateString()}</Text><Pressable onPress={() => beginAssessment(record)} accessibilityRole="button"><Text style={{ color: COLORS.primary, fontWeight: "700", paddingTop: 8 }}>Correct (adds audit record)</Text></Pressable></View>)}
+          <Text style={[styles.sectionLabel, { marginTop: 16 }]}>AUDIT HISTORY</Text>
+          {assessmentAudit.length ? assessmentAudit.map((item) => <Text key={item.id} style={styles.categoryDescription}>{item.recordType.replace(/_/g, " ")} · {item.reason} · {new Date(item.createdAt).toLocaleString()}</Text>) : <Text style={styles.categoryDescription}>No assessment changes recorded.</Text>}
+        </View>
         {/* ============================================================ */}
-        {/* CTA Buttons                                                   */}
-        {/* ============================================================ */}
-
         <View style={styles.ctaSection}>
-          <Pressable
-            onPress={handleHistory}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <MaterialIcons
-              name="history"
-              size={23}
-              color={COLORS.onPrimary}
-            />
-
-            <Text style={styles.primaryButtonText}>
-              View Activity History
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={handleDownload}
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <MaterialIcons
-              name="download"
-              size={23}
-              color={COLORS.primary}
-            />
-
-            <Text style={styles.secondaryButtonText}>
-              Download Care Summary
-            </Text>
+          <Pressable onPress={() => { setLoadingProgress(true); loadProgress().catch(() => undefined); }} style={({ pressed }) => [styles.primaryButton, pressed && styles.buttonPressed]}>
+            <MaterialIcons name="refresh" size={23} color={COLORS.onPrimary} />
+            <Text style={styles.primaryButtonText}>Refresh progress</Text>
           </Pressable>
         </View>
       </ScrollView>
+
+      <Modal visible={assessmentModalVisible} transparent animationType="slide" onRequestClose={() => setAssessmentModalVisible(false)}>
+        <View style={{ flex: 1, justifyContent: "center", padding: 20, backgroundColor: "#0008" }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, borderRadius: 20, backgroundColor: "#FFFFFF" }}>
+            <Text style={{ color: COLORS.onSurface, fontSize: 22, fontWeight: "700", marginBottom: 8 }}>{editingAssessmentId ? "Correct assessment" : "New caregiver assessment"}</Text>
+            <Text style={{ color: COLORS.onSurfaceVariant, marginBottom: 14 }}>This record is separate from game scores. A reason is saved to the audit history.</Text>
+            <TextInput value={assessmentCategory} onChangeText={setAssessmentCategory} placeholder="Category" maxLength={80} style={{ borderWidth: 1, borderColor: COLORS.outlineVariant, borderRadius: 12, padding: 12, marginBottom: 10, color: COLORS.onSurface }} />
+            <TextInput value={assessmentScore} onChangeText={setAssessmentScore} placeholder="Optional score 0–100" keyboardType="number-pad" style={{ borderWidth: 1, borderColor: COLORS.outlineVariant, borderRadius: 12, padding: 12, marginBottom: 10, color: COLORS.onSurface }} />
+            <TextInput value={assessmentNotes} onChangeText={setAssessmentNotes} placeholder="Optional notes" multiline maxLength={3000} style={{ minHeight: 72, borderWidth: 1, borderColor: COLORS.outlineVariant, borderRadius: 12, padding: 12, marginBottom: 10, color: COLORS.onSurface }} />
+            <TextInput value={assessmentReason} onChangeText={setAssessmentReason} placeholder="Required reason for recording or correction" multiline maxLength={2000} style={{ minHeight: 72, borderWidth: 1, borderColor: COLORS.outlineVariant, borderRadius: 12, padding: 12, marginBottom: 10, color: COLORS.onSurface }} />
+            <View style={{ flexDirection: "row", gap: 10 }}><Pressable onPress={() => setAssessmentModalVisible(false)} style={{ flex: 1, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: COLORS.outlineVariant, alignItems: "center" }}><Text style={{ color: COLORS.primary, fontWeight: "700" }}>Cancel</Text></Pressable><Pressable onPress={() => void saveAssessment()} disabled={savingAssessment || !assessmentReason.trim()} style={{ flex: 1, padding: 14, borderRadius: 12, backgroundColor: COLORS.primary, alignItems: "center", opacity: savingAssessment || !assessmentReason.trim() ? 0.6 : 1 }}><Text style={{ color: "#FFFFFF", fontWeight: "700" }}>{savingAssessment ? "Saving…" : "Save"}</Text></Pressable></View>
+          </ScrollView>
+        </View>
+      </Modal>
 
       {/* ================================================================ */}
       {/* Bottom Navigation                                                 */}
@@ -634,12 +602,6 @@ export default function CognitiveProgressScreen({
           icon="home"
           label="Home"
           onPress={onHome}
-        />
-
-        <BottomNavItem
-          icon="sports-esports"
-          label="Games"
-          onPress={onGames}
         />
 
         <BottomNavItem
@@ -695,7 +657,7 @@ function CategoryCard({
         </View>
 
         <Text style={styles.categoryScore}>
-          {category.score}%
+          {Math.max(0, Math.min(100, category.score))}%
         </Text>
       </View>
 
@@ -704,7 +666,7 @@ function CategoryCard({
           style={[
             styles.progressBarFill,
             {
-              width: `${category.score}%`,
+              width: `${Math.max(0, Math.min(100, category.score))}%`,
             },
           ]}
         />

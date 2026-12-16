@@ -23,6 +23,46 @@ function isCacheableRead(url: string, method: string): boolean {
   return true;
 }
 
+async function clearPatientScopedCache(userId: string, patientId: string): Promise<void> {
+  if (!patientId) return;
+  try {
+    const prefix = `${CACHE_PREFIX}${encodeURIComponent(userId)}:`;
+    const keys = await AsyncStorage.getAllKeys();
+    const staleKeys = keys.filter((key) => {
+      if (!key.startsWith(prefix)) return false;
+      try {
+        const cachedUrl = decodeURIComponent(key.slice(prefix.length));
+        const path = new URL(cachedUrl).pathname.split("/").map(decodeURIComponent);
+        const patientIndex = path.indexOf("patient");
+        return patientIndex >= 0 && path[patientIndex + 1] === patientId;
+      } catch {
+        return false;
+      }
+    });
+    await Promise.all(staleKeys.map((key) => AsyncStorage.removeItem(key)));
+  } catch (error) {
+    console.warn("Could not clear cached information for a disconnected patient:", error);
+  }
+}
+
+async function invalidateDisconnectedPatients(userId: string, url: string, previousBody: string | undefined, currentBody: string): Promise<void> {
+  if (!previousBody || !/\/api\/caregiver-connections\/(patients|caregiver)(?:\?|$)/.test(url)) return;
+  try {
+    const previous = JSON.parse(previousBody);
+    const current = JSON.parse(currentBody);
+    let removedPatientIds: string[] = [];
+    if (url.includes("/patients")) {
+      const currentIds = new Set((Array.isArray(current.patients) ? current.patients : []).map((item: any) => item?.patientId).filter((id: unknown): id is string => typeof id === "string"));
+      removedPatientIds = (Array.isArray(previous.patients) ? previous.patients : []).map((item: any) => item?.patientId).filter((id: unknown): id is string => typeof id === "string" && !currentIds.has(id));
+    } else if (previous.caregiver && !current.caregiver && typeof previous.caregiver.patientId === "string") {
+      removedPatientIds = [previous.caregiver.patientId];
+    }
+    await Promise.all(removedPatientIds.map((id) => clearPatientScopedCache(userId, id)));
+  } catch {
+    // A malformed cached snapshot must not break a successful live response.
+  }
+}
+
 function cachedResponse(entry: CachedApiResponse): Response {
   const body = entry.body;
   // RN's fetch Response constructor is not available on every supported RN
@@ -76,6 +116,7 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
     const response = await fetch(input, init);
     if (response.ok) {
       const body = await response.clone().text();
+      await invalidateDisconnectedPatients(userId, url, await cached?.text(), body);
       if (body.length <= MAX_CACHE_BYTES) {
         const entry: CachedApiResponse = {
           status: response.status,
@@ -103,4 +144,10 @@ export async function clearOfflineApiCache(userId: string): Promise<void> {
   } catch (error) {
     console.warn('Could not clear the offline API cache:', error);
   }
+}
+
+/** Invalidate cached server snapshots for the signed-in account after access changes. */
+export async function clearCurrentUserOfflineApiCache(): Promise<void> {
+  const userId = await getAuthenticatedUserId();
+  if (userId) await clearOfflineApiCache(userId);
 }

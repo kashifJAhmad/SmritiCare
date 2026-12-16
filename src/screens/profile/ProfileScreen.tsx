@@ -5,8 +5,10 @@ import {
   Alert,
   AppState,
   Image,
+  Linking,
   Modal,
   Platform,
+  PermissionsAndroid,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,7 +19,6 @@ import {
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import * as ImagePicker from "../../utils/imagePickerCompat";
 import Clipboard from "@react-native-clipboard/clipboard";
-import * as Location from "../../utils/locationCompat";
 
 import {
   getMyProfile,
@@ -25,8 +26,12 @@ import {
   uploadProfileImage,
   type UserProfile,
 } from "../../services/profile.service";
-import { getToken } from "../../services/authStorage";
+import { getAuthenticatedUserId, getToken } from "../../services/authStorage";
 import { API_BASE_URL } from "../../constants/api";
+import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
+import { flushPendingLocations, getPendingLocationCount, clearPendingLocations } from "../../services/locationHistoryQueue";
+import { networkMonitor } from "../../services/networkMonitor";
+import { backgroundLocation } from "../../services/backgroundLocation";
 
 type EmergencyContact = {
   id: string;
@@ -208,9 +213,14 @@ export default function ProfileScreen({
   const [caregiverName, setCaregiverName] = useState("");
   const [caregiverAccess, setCaregiverAccess] = useState(false);
   const [gpsSharing, setGpsSharing] = useState(false);
+  const [pendingLocationCount, setPendingLocationCount] = useState(0);
+  const [locationServiceStatus, setLocationServiceStatus] = useState("Location sharing is disabled.");
+  const [lastLocationUploadedAt, setLastLocationUploadedAt] = useState<string | null>(null);
 
   const [caregiverConnection, setCaregiverConnection] =
     useState<ConnectedCaregiver | null>(null);
+  const [pendingConnectionRequests, setPendingConnectionRequests] = useState<Array<{ id: string; requestedAt: string; caregiver?: { fullName?: string } }>>([]);
+  const [connectionRequestBusy, setConnectionRequestBusy] = useState(false);
 
   const [patientCode, setPatientCode] = useState("");
   const [loadingPatientCode, setLoadingPatientCode] = useState(false);
@@ -219,9 +229,6 @@ export default function ProfileScreen({
   const [contactName, setContactName] = useState("");
   const [contactRelationship, setContactRelationship] = useState("");
   const [contactPhone, setContactPhone] = useState("");
-
-  const locationSubscriptionRef =
-    useRef<Location.LocationSubscription | null>(null);
 
   const confirmLogout = () => {
     if (!onLogout) return;
@@ -233,50 +240,97 @@ export default function ProfileScreen({
   };
 
   const gpsStartingRef = useRef(false);
-  const locationUpdateInFlightRef = useRef(false);
-  const locationIssueShownRef = useRef(false);
 
-  const stopLocationSharing = useCallback(() => {
-    if (locationSubscriptionRef.current) {
-      locationSubscriptionRef.current.remove();
-      locationSubscriptionRef.current = null;
+  const refreshLocationServiceStatus = useCallback(async () => {
+    if (Platform.OS !== "android") return;
+    try {
+      const status = await backgroundLocation.status();
+      setLocationServiceStatus(status.status);
+      setLastLocationUploadedAt(status.lastUploadedAt);
+      setPendingLocationCount(status.pendingCount + await getPendingLocationCount());
+    } catch {
+      setLocationServiceStatus("Background tracking status is unavailable in this app build.");
     }
   }, []);
 
-  const sendLocationToServer = useCallback(
-    async (location: Location.LocationObject) => {
-      const { latitude, longitude, accuracy } = location.coords;
-      if (
-        !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
-        !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
-        (accuracy !== null && accuracy !== undefined && (!Number.isFinite(accuracy) || accuracy < 0))
-      ) {
-        throw new Error("The phone returned an invalid location. Try again after checking GPS.");
-      }
-
-      const token = await getToken();
-      if (!token) throw new Error("Please log in again.");
-
-      const response = await apiFetch(`${API_BASE_URL}/api/location`, {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({ latitude, longitude, accuracy }),
+  const stopLocationSharing = useCallback(() => {
+    if (Platform.OS === "android") {
+      void backgroundLocation.stop().then(() => refreshLocationServiceStatus()).catch((error) => {
+        console.warn("Unable to stop native location tracking:", error);
       });
+    }
+  }, [refreshLocationServiceStatus]);
 
-      const result = await response.json();
+  const requestLocationPermissions = useCallback(async (showErrors: boolean) => {
+    if (Platform.OS !== "android") return false;
+    const foregroundPermissions = showErrors
+      ? await PermissionsAndroid.requestMultiple([
+          PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+        ])
+      : {
+          [PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION]: await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION) ? PermissionsAndroid.RESULTS.GRANTED : PermissionsAndroid.RESULTS.DENIED,
+          [PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]: await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION) ? PermissionsAndroid.RESULTS.GRANTED : PermissionsAndroid.RESULTS.DENIED,
+        };
+    const foregroundGranted = foregroundPermissions[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED ||
+      foregroundPermissions[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED;
+    if (!foregroundGranted) {
+      if (showErrors) showMessage("Location permission required", "Allow SmritiCare to access location so your authorized caregiver can see updates.");
+      return false;
+    }
 
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Unable to share your location."
-        );
+    if (Number(Platform.Version) >= 29) {
+      let backgroundGranted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION);
+      if (!backgroundGranted && Number(Platform.Version) < 30 && showErrors) {
+        const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION);
+        backgroundGranted = result === PermissionsAndroid.RESULTS.GRANTED;
       }
-    },
-    []
-  );
+      if (!backgroundGranted) {
+        if (showErrors) Alert.alert(
+          "Allow location all the time",
+          "Five-minute background sharing works only while you have enabled GPS sharing and granted SmritiCare location access all the time. In App info → Permissions → Location, choose Allow all the time. You can decline and keep using the rest of the app.",
+          [{ text: "Not now", style: "cancel" }, { text: "Open settings", onPress: () => { void Linking.openSettings(); } }]
+        );
+        setLocationServiceStatus("Allow location access all the time in Android Settings to resume background updates.");
+        return false;
+      }
+    }
+
+    if (Number(Platform.Version) >= 33) {
+      const granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS) ||
+        (showErrors && (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS)) === PermissionsAndroid.RESULTS.GRANTED);
+      if (!granted) {
+        if (showErrors) showMessage("Notification permission required", "Allow notifications so Android can clearly show when location sharing is active.");
+        setLocationServiceStatus("Enable notifications to show the active location-sharing indicator.");
+        return false;
+      }
+    }
+    return true;
+  }, []);
+
+  const startLocationSharing = useCallback(async (showErrors = true) => {
+    if (Platform.OS !== "android") {
+      if (showErrors) showMessage("GPS unavailable", "Background location sharing is currently supported on Android only.");
+      return false;
+    }
+    if (gpsStartingRef.current) return false;
+    try {
+      gpsStartingRef.current = true;
+      if (!(await requestLocationPermissions(showErrors))) return false;
+      const token = await getToken();
+      const userId = await getAuthenticatedUserId();
+      if (!token || !userId) throw new Error("Please sign in again to share location.");
+      await backgroundLocation.start(token, userId, API_BASE_URL);
+      setLocationServiceStatus("Background location service is active. Android may delay updates to protect battery.");
+      await refreshLocationServiceStatus();
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to start background location sharing.";
+      setLocationServiceStatus(message);
+      if (showErrors) showMessage("Unable to share location", message);
+      return false;
+    } finally { gpsStartingRef.current = false; }
+  }, [refreshLocationServiceStatus, requestLocationPermissions]);
 
   const removeLocationFromServer = useCallback(async () => {
     const token = await getToken();
@@ -302,125 +356,25 @@ export default function ProfileScreen({
     }
   }, []);
 
-  const startLocationSharing = useCallback(
-    async (showErrors = true) => {
-      if (
-        gpsStartingRef.current ||
-        locationSubscriptionRef.current
-      ) {
-        return true;
-      }
-
-      if (Platform.OS === "web") {
-        if (showErrors) {
-          showMessage(
-            "GPS unavailable",
-            "GPS location sharing is currently supported on Android and iOS."
-          );
-        }
-
-        return false;
-      }
-
-      try {
-        gpsStartingRef.current = true;
-        locationIssueShownRef.current = false;
-
-        const permission =
-          await Location.requestForegroundPermissionsAsync();
-
-        if (!permission.granted) {
-          if (showErrors) {
-            showMessage(
-              "Location permission required",
-              "Please allow SmritiCare to access your location so your connected caregiver can see your current location."
-            );
-          }
-
-          return false;
-        }
-
-        const currentLocation =
-          await Location.getCurrentPositionAsync({
-            accuracy: Location.Accuracy.Balanced,
-          });
-
-        await sendLocationToServer(currentLocation);
-
-        locationSubscriptionRef.current =
-          await Location.watchPositionAsync(
-            {
-              accuracy: Location.Accuracy.Balanced,
-              timeInterval: 60000,
-              distanceInterval: 50,
-            },
-            async (location) => {
-              if (locationUpdateInFlightRef.current) return;
-              locationUpdateInFlightRef.current = true;
-              try {
-                await sendLocationToServer(location);
-              } catch (error) {
-                console.warn("SmritiCare GPS update failed:", error);
-                if (showErrors && !locationIssueShownRef.current) {
-                  locationIssueShownRef.current = true;
-                  showMessage("Location update failed", "Your sharing preference remains on, but the latest location could not be sent. Check your internet connection.");
-                }
-              } finally {
-                locationUpdateInFlightRef.current = false;
-              }
-            },
-            (error) => {
-              console.warn("SmritiCare GPS provider error:", error.message);
-              if (error.code === Location.PositionError.SETTINGS_NOT_SATISFIED || error.code === Location.PositionError.PERMISSION_DENIED) {
-                stopLocationSharing();
-              }
-              if (!showErrors || locationIssueShownRef.current) return;
-              locationIssueShownRef.current = true;
-              const message = error.code === Location.PositionError.SETTINGS_NOT_SATISFIED
-                ? "Turn on Location in Android Settings, then return to SmritiCare to resume sharing."
-                : error.code === Location.PositionError.PERMISSION_DENIED
-                  ? "Allow SmritiCare to use location while the app is open."
-                  : "The phone could not get a location fix. Check GPS and try again.";
-              showMessage("Location unavailable", message);
-            }
-          );
-
-        return true;
-      } catch (error) {
-        if (showErrors) {
-          const code = (error as { code?: number } | null)?.code;
-          const message = code === Location.PositionError.SETTINGS_NOT_SATISFIED
-            ? "Turn on Location in Android Settings, then try sharing again."
-            : code === Location.PositionError.PERMISSION_DENIED
-              ? "Allow SmritiCare to use location while the app is open."
-              : error instanceof Error
-                ? error.message
-                : "Unable to get or share your current location.";
-          showMessage("Unable to share location", message);
-        }
-
-        return false;
-      } finally {
-        gpsStartingRef.current = false;
-      }
-    },
-    [sendLocationToServer, stopLocationSharing]
-  );
-
   const handleGpsSharingChange = useCallback(
     async (value: boolean) => {
       if (!value) {
-        stopLocationSharing();
-        setGpsSharing(false);
-
         try {
           const updated = await updateMyProfile({
             gpsSharing: false,
           });
 
           setProfile(updated);
-
-          await removeLocationFromServer();
+          setGpsSharing(false);
+          stopLocationSharing();
+          await clearPendingLocations();
+          setPendingLocationCount(0);
+          setLocationServiceStatus("Location sharing is off. Queued location data was cleared.");
+          try { await removeLocationFromServer(); }
+          catch (cleanupError) {
+            // Consent has already been revoked server-side; the latest point may remain visible until normal retention or overwrite.
+            console.warn("Could not clear the compatibility latest-location value after consent was disabled:", cleanupError);
+          }
 
           showMessage(
             "GPS sharing disabled",
@@ -439,19 +393,7 @@ export default function ProfileScreen({
       }
 
       try {
-        const permission =
-          await Location.requestForegroundPermissionsAsync();
-
-        if (!permission.granted) {
-          setGpsSharing(false);
-
-          showMessage(
-            "Location permission required",
-            "GPS sharing was not enabled because location permission was not granted."
-          );
-
-          return;
-        }
+        if (!(await requestLocationPermissions(true))) return;
 
         const updated = await updateMyProfile({
           gpsSharing: true,
@@ -460,7 +402,7 @@ export default function ProfileScreen({
         setProfile(updated);
         setGpsSharing(true);
 
-        const started = await startLocationSharing(true);
+        const started = await startLocationSharing(false);
 
         if (!started) {
           stopLocationSharing();
@@ -506,6 +448,7 @@ export default function ProfileScreen({
     },
     [
       removeLocationFromServer,
+      requestLocationPermissions,
       startLocationSharing,
       stopLocationSharing,
     ]
@@ -598,6 +541,38 @@ export default function ProfileScreen({
     },
     []
   );
+
+  const loadIncomingConnectionRequests = useCallback(async () => {
+    try {
+      const token = await getToken();
+      if (!token) return;
+      const response = await apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/connection-requests?direction=incoming`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+      const result = await response.json();
+      if (response.ok && result.success) setPendingConnectionRequests((result.requests || []).filter((item: { status?: string }) => item.status === "PENDING"));
+    } catch { /* Keep prior request state until the next foreground refresh. */ }
+  }, []);
+
+  const respondToConnectionRequest = useCallback(async (requestId: string, action: "accept" | "reject") => {
+    if (connectionRequestBusy) return;
+    setConnectionRequestBusy(true);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Please log in again.");
+      const response = await apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/connection-requests/${encodeURIComponent(requestId)}/${action}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "Unable to update this request.");
+      await Promise.all([loadIncomingConnectionRequests(), loadConnectedCaregiver(token)]);
+      showMessage(action === "accept" ? "Caregiver connected" : "Request declined", action === "accept" ? "Caregiver access to detailed information still follows your Caregiver access setting." : "The caregiver request was declined.");
+    } catch (error) { showMessage("Connection request", error instanceof Error ? error.message : "Unable to update this request."); }
+    finally { setConnectionRequestBusy(false); }
+  }, [connectionRequestBusy, loadConnectedCaregiver, loadIncomingConnectionRequests]);
+
+  useEffect(() => { loadIncomingConnectionRequests(); }, [loadIncomingConnectionRequests]);
+
+  const refreshCareConnections = useCallback(async () => {
+    await Promise.all([loadConnectedCaregiver(), loadIncomingConnectionRequests()]);
+  }, [loadConnectedCaregiver, loadIncomingConnectionRequests]);
+  useForegroundRefresh(refreshCareConnections, 30_000);
 
   const loadPatientCode = useCallback(
     async (token?: string) => {
@@ -781,32 +756,47 @@ export default function ProfileScreen({
   useEffect(() => {
     if (!profile?.gpsSharing) {
       stopLocationSharing();
+      setLocationServiceStatus("Location sharing is disabled.");
       return;
     }
 
-    startLocationSharing(false);
+    void startLocationSharing(false);
+    void refreshLocationServiceStatus();
+    const statusInterval = setInterval(() => { void refreshLocationServiceStatus(); }, 30_000);
 
     const subscription = AppState.addEventListener(
       "change",
       (nextState) => {
         if (nextState === "active" && profile.gpsSharing) {
-          startLocationSharing(false);
-        } else if (nextState !== "active") {
-          // Location sharing is foreground-only; stop polling while the app is backgrounded.
-          stopLocationSharing();
+          void startLocationSharing(false);
+          void refreshLocationServiceStatus();
         }
       }
     );
 
     return () => {
       subscription.remove();
-      stopLocationSharing();
+      clearInterval(statusInterval);
     };
   }, [
     profile?.gpsSharing,
     startLocationSharing,
     stopLocationSharing,
+    refreshLocationServiceStatus,
   ]);
+
+  useEffect(() => {
+    if (!profile) return;
+    if (!profile.gpsSharing) {
+      void clearPendingLocations();
+      setPendingLocationCount(0);
+      return;
+    }
+    void getPendingLocationCount().then(setPendingLocationCount).catch(() => setPendingLocationCount(0));
+    return networkMonitor.subscribe((online) => {
+      if (online) void flushPendingLocations().then(setPendingLocationCount).catch(() => undefined);
+    });
+  }, [profile?.gpsSharing]);
 
   const initials = useMemo(
     () =>
@@ -1548,6 +1538,17 @@ export default function ProfileScreen({
           </View>
         </View>
 
+        {pendingConnectionRequests.length > 0 && <View style={styles.card}>
+          {renderSectionHeader("people", "Caregiver Requests", "Review before connecting")}
+          {pendingConnectionRequests.map((request) => <View key={request.id} style={{ marginTop: 12 }}>
+            <Text style={styles.medicalNotesText}>{request.caregiver?.fullName || "A SmritiCare caregiver"} wants to connect with you.</Text>
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
+              <Pressable style={[styles.primaryButton, { flex: 1 }]} disabled={connectionRequestBusy} onPress={() => void respondToConnectionRequest(request.id, "accept")}><Text style={styles.primaryButtonText}>{connectionRequestBusy ? "Please wait…" : "Accept"}</Text></Pressable>
+              <Pressable style={[styles.copyPatientCodeButton, { flex: 1, marginTop: 0 }]} disabled={connectionRequestBusy} onPress={() => void respondToConnectionRequest(request.id, "reject")}><Text style={styles.copyPatientCodeButtonText}>Decline</Text></Pressable>
+            </View>
+          </View>)}
+        </View>}
+
         {/* Patient code */}
         <View style={styles.card}>
           {renderSectionHeader(
@@ -2017,6 +2018,16 @@ export default function ProfileScreen({
                 : "Location sharing is disabled"}
             </Text>
           </View>
+          {gpsSharing ? <>
+            <Text style={styles.gpsStatusText}>{locationServiceStatus}</Text>
+            {pendingLocationCount > 0 ? <Text style={styles.gpsStatusText}>{pendingLocationCount} location {pendingLocationCount === 1 ? "record is" : "records are"} saved on this phone and waiting to sync.</Text> : null}
+            {lastLocationUploadedAt ? <Text style={styles.gpsStatusText}>Last synced: {new Date(lastLocationUploadedAt).toLocaleString()}</Text> : null}
+            <Text style={styles.gpsStatusText}>Updates target about every five minutes. Android may delay updates because of GPS, battery, network, or system restrictions. A persistent notification stays visible while sharing is active.</Text>
+            {Platform.OS === "android" ? <View style={styles.gpsSettingsActions}>
+              <Pressable style={styles.gpsSettingsButton} onPress={() => { void Linking.openSettings(); }} accessibilityRole="button"><Text style={styles.gpsSettingsButtonText}>Permission settings</Text></Pressable>
+              <Pressable style={styles.gpsSettingsButton} onPress={() => { void backgroundLocation.openBatterySettings().catch((error) => showMessage("Battery settings", error instanceof Error ? error.message : "Could not open settings.")); }} accessibilityRole="button"><Text style={styles.gpsSettingsButtonText}>Battery settings</Text></Pressable>
+            </View> : null}
+          </> : null}
         </View>
 
         {/* Preferences */}
@@ -3381,6 +3392,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: COLORS.onSurfaceVariant,
   },
+
+  gpsSettingsActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
+  gpsSettingsButton: { minHeight: 40, borderWidth: 1, borderColor: COLORS.outlineVariant, borderRadius: 11, justifyContent: "center", paddingHorizontal: 12 },
+  gpsSettingsButtonText: { color: COLORS.primary, fontFamily: BODY_FONT, fontWeight: "700", fontSize: 12 },
 
   noContacts: {
     paddingVertical: 20,

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
   SafeAreaView,
@@ -8,8 +9,8 @@ import {
   Text,
   View,
 } from "react-native";
-import Ionicons from 'react-native-vector-icons/Ionicons';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import Ionicons from "react-native-vector-icons/Ionicons";
+import MaterialIcons from "react-native-vector-icons/MaterialIcons";
 
 import {
   getLocalCognitiveScores,
@@ -18,6 +19,9 @@ import {
   LocalGameResult,
 } from "../../database/repositories/gameRepository";
 import { syncManager } from "../../services/syncManager";
+import { API_BASE_URL } from "../../constants/api";
+import { getToken } from "../../services/authStorage";
+import { apiFetch } from "../../services/offlineApi";
 
 type CognitiveScoreScreenProps = {
   userId?: string;
@@ -31,38 +35,75 @@ const COLORS = {
   background: "#FBF9F1",
   surface: "#FFFFFF",
   surfaceLow: "#F1F0E7",
-  surfaceVariant: "#D9DDD4",
-
+  track: "#E3E8E0",
   primary: "#3F6F45",
-  primaryContainer: "#315A36",
-  onPrimary: "#FFFFFF",
-  onPrimaryContainer: "#D7E7D2",
-
+  primaryDark: "#315A36",
+  primarySoft: "#E7EFE3",
   secondary: "#8A6040",
-  secondaryContainer: "#E9D7C5",
-  onSecondaryContainer: "#68472F",
-
-  tertiary: "#A65D43",
-
+  secondarySoft: "#F3E8DD",
   text: "#1B1C17",
   textSecondary: "#565A52",
-
   outline: "#72766D",
   outlineVariant: "#CDD2C8",
+  error: "#9B3F32",
 };
 
 const GAMES = [
-  { id: "guess-food", title: "Guess the Food" },
-  { id: "traditional-dress", title: "Traditional Dress Match" },
-  { id: "festival-memory", title: "Festival Memory" },
-  { id: "belongs-together", title: "What Belongs Together?" },
-  { id: "spot-difference", title: "Spot the Difference" },
-  { id: "odd-one-out", title: "Odd One Out" },
-  { id: "color-sequence", title: "Color Sequence" },
-  { id: "sound-games", title: "Sound Games" },
-  { id: "what-is-missing", title: "What Is Missing?" },
-  { id: "memory-match", title: "Memory Match" },
+  { id: "guess-food", title: "Guess the Food", maxScore: 500 },
+  { id: "traditional-dress", title: "Traditional Dress Match", maxScore: 500 },
+  { id: "festival-memory", title: "Festival Memory", maxScore: 500 },
+  { id: "belongs-together", title: "What Belongs Together?", maxScore: 500 },
+  { id: "spot-difference", title: "Spot the Difference", maxScore: 500 },
+  { id: "odd-one-out", title: "Odd One Out", maxScore: 500 },
+  { id: "color-sequence", title: "Color Sequence", maxScore: 500 },
+  { id: "sound-games", title: "Sound Games", maxScore: 500 },
+  { id: "what-is-missing", title: "What Is Missing?", maxScore: 500 },
+  { id: "memory-match", title: "Memory Match", maxScore: 1000 },
 ];
+
+function normalizeGameName(name: string) {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function clampPercent(value: number) {
+  return Math.max(0, Math.min(100, value));
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function ProgressTrack({ value, label, compact = false }: { value: number; label: string; compact?: boolean }) {
+  const progress = clampPercent(value);
+  return (
+    <View
+      style={[styles.progressTrack, compact && styles.progressTrackCompact]}
+      accessible
+      accessibilityLabel={`${label}: ${Math.round(progress)} percent`}
+    >
+      <View style={[styles.progressFill, { width: `${progress}%` }]} />
+    </View>
+  );
+}
+
+function PracticeScoreRow({ item, index, total }: { item: LocalCognitiveScore; index: number; total: number }) {
+  const score = clampPercent(Number(item.score) || 0);
+  return (
+    <View style={styles.practiceRow}>
+      <View style={styles.practiceRowTop}>
+        <View style={styles.practiceDateWrap}>
+          <View style={[styles.practiceDot, index === total - 1 && styles.practiceDotLatest]} />
+          <Text style={styles.practiceDate}>{formatDate(item.recordedAt)}</Text>
+          {index === total - 1 ? <Text style={styles.latestTag}>LATEST</Text> : null}
+        </View>
+        <Text style={styles.practiceScore}>{score}<Text style={styles.practiceScoreUnit}> / 100</Text></Text>
+      </View>
+      <ProgressTrack value={score} label={`Practice score on ${formatDate(item.recordedAt)}`} compact />
+    </View>
+  );
+}
 
 export default function CognitiveScoreScreen({
   userId,
@@ -71,365 +112,314 @@ export default function CognitiveScoreScreen({
   onFamilyPhotos,
   onStartExercise,
 }: CognitiveScoreScreenProps) {
-  const [latestScore, setLatestScore] = useState<number | null>(null);
-  const [scoresList, setScoresList] = useState<
-    LocalCognitiveScore[]
-  >([]);
+  const [scoresList, setScoresList] = useState<LocalCognitiveScore[]>([]);
   const [gameResults, setGameResults] = useState<LocalGameResult[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [caregiverAssessments, setCaregiverAssessments] = useState<Array<{ id: string; score: number | null; category: string; notes: string | null; reason: string; recordedAt: string }>>([]);
 
   const recentScores = useMemo(
-    () => [...scoresList].slice(0, 7).reverse(),
+    () => scoresList.slice(0, 6).reverse(),
     [scoresList],
   );
+  const latestScore = scoresList[0] ? clampPercent(Number(scoresList[0].score) || 0) : null;
 
-  const practiceGuidance = useMemo(() => {
-    if (latestScore === null) {
-      return {
-        title: "Start at your own pace",
-        body: "Choose a game you enjoy. Your first result will appear here after you finish a session.",
-        icon: "play-circle-outline",
-      };
-    }
-
+  const gameProgress = useMemo(() => GAMES.map((game) => {
+    const results = gameResults.filter((result) => normalizeGameName(result.gameName || "") === game.id);
+    const bestScore = results.reduce<number | null>(
+      (best, result) => best === null ? result.score : Math.max(best, result.score),
+      null,
+    );
     return {
-      title: "How to read your progress",
-      body: "Compare points within the same game below. Scores can vary with tiredness, distractions, or familiarity. One session cannot show a change in health, and there is no patient level to reach.",
-      icon: "insights",
+      ...game,
+      plays: results.length,
+      bestScore,
+      latest: results[0] ?? null,
+      progress: bestScore === null ? 0 : clampPercent((bestScore / game.maxScore) * 100),
     };
-  }, [latestScore]);
+  }), [gameResults]);
 
-  const gameProgress = useMemo(() => {
-    return GAMES.map((game) => {
-      const results = gameResults.filter((result) =>
-        (result.gameName || "").trim().toLowerCase().replace(/[\s_]+/g, "-") === game.id,
-      );
-      return {
-        ...game,
-        plays: results.length,
-        bestScore: results.reduce<number | null>(
-          (best, result) => best === null ? result.score : Math.max(best, result.score),
-          null,
-        ),
-        latest: results[0] ?? null,
-        previous: results[1] ?? null,
-      };
-    });
-  }, [gameResults]);
+  const playedGameCount = gameProgress.filter((game) => game.plays > 0).length;
 
   useEffect(() => {
-    const loadScores = async () => {
-      try {
-        const targetUserId = userId || "patient_local";
+    let active = true;
+    const targetUserId = userId || "patient_local";
 
+    const loadScores = async (showLoading: boolean) => {
+      if (showLoading && active) setIsLoading(true);
+      try {
         const [scores, results] = await Promise.all([
           getLocalCognitiveScores(targetUserId),
           getLocalGameResults(targetUserId),
         ]);
-
+        if (!active) return;
         setScoresList(scores || []);
         setGameResults(results || []);
-        setLatestScore(scores?.[0]?.score ?? null);
-      } catch (error) {
-        console.log(
-          "Error loading cognitive scores:",
-          error,
-        );
+        const token = await getToken();
+        if (token && targetUserId !== "patient_local") {
+          try {
+            const response = await apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/patients/${encodeURIComponent(targetUserId)}/assessments`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+            const assessmentResult = await response.json();
+            if (response.ok && assessmentResult.success) setCaregiverAssessments(Array.isArray(assessmentResult.assessments) ? assessmentResult.assessments : []);
+          } catch { /* Assessment history is optional when offline; cached server reads remain available through apiFetch. */ }
+        }
+        setLoadError(null);
+      } catch {
+        if (active) setLoadError("Saved practice history could not be loaded. Please try opening this page again.");
+      } finally {
+        if (showLoading && active) setIsLoading(false);
       }
     };
 
-    loadScores();
+    loadScores(true).catch(() => undefined);
+    syncManager.triggerSync()
+      .then(() => loadScores(false))
+      .catch(() => undefined);
 
-    syncManager.triggerSync().catch(() => {});
+    return () => { active = false; };
   }, [userId]);
 
-  const handleMemoryGame = () => {
-    if (onMemoryGame) {
-      onMemoryGame();
-      return;
-    }
-
-    Alert.alert(
-      "Memory Game",
-      "The memory game is not available right now.",
-    );
-  };
-
-  const handleFamilyPhotos = () => {
-    if (onFamilyPhotos) {
-      onFamilyPhotos();
-      return;
-    }
-
-    Alert.alert(
-      "Family Photos",
-      "Family photos are not available right now.",
-    );
-  };
-
-  const handleExercise = () => {
-    if (onStartExercise) {
-      onStartExercise();
-      return;
-    }
-
-    Alert.alert(
-      "Daily Exercise",
-      "Daily exercise is not available right now.",
-    );
+  const openAction = (callback: (() => void) | undefined, title: string, message: string) => {
+    if (callback) callback();
+    else Alert.alert(title, message);
   };
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
-        {/* Header */}
         <View style={styles.header}>
           <Pressable
             onPress={onBack}
-            style={({ pressed }) => [
-              styles.backButton,
-              pressed && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel="Go back to home"
           >
-            <Ionicons
-              name="arrow-back"
-              size={29}
-              color={COLORS.primary}
-            />
-
-            <Text style={styles.backText}>
-              Back
-            </Text>
+            <Ionicons name="arrow-back" size={26} color={COLORS.primary} />
+            <Text style={styles.backText}>Back</Text>
           </Pressable>
-
-          <Text style={styles.headerTitle}>
-            Cognitive Score
-          </Text>
+          <Text style={styles.headerTitle}>Cognitive Score</Text>
         </View>
 
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
         >
-          {/* Title */}
-          <Text style={styles.pageTitle}>
-            Your Cognitive Progress
-          </Text>
+          <View style={styles.pageHeading}>
+            <View style={styles.headingIcon}>
+              <MaterialIcons name="psychology" size={28} color={COLORS.primary} />
+            </View>
+            <View style={styles.headingText}>
+              <Text style={styles.pageTitle}>Your practice journey</Text>
+              <Text style={styles.pageSubtitle}>A clear view of the games you have played.</Text>
+            </View>
+          </View>
 
-          <Text style={styles.pageSubtitle}>
-            A friendly record of games you have played.
-          </Text>
+          {loadError ? (
+            <View style={styles.errorCard} accessibilityRole="alert">
+              <MaterialIcons name="error-outline" size={22} color={COLORS.error} />
+              <Text style={styles.errorText}>{loadError}</Text>
+            </View>
+          ) : null}
 
-          {/* Score card */}
-          <View style={styles.scoreCard}>
-            <Text style={styles.scoreHeading}>Cognitive Practice</Text>
+          {isLoading ? (
+            <View style={styles.loadingCard}>
+              <ActivityIndicator color={COLORS.primary} size="large" />
+              <Text style={styles.loadingText}>Loading your saved practice…</Text>
+            </View>
+          ) : null}
 
-            <Text style={styles.scoreDescription}>
-              Game practice only. This score cannot measure memory health or determine a dementia stage.
-            </Text>
-
-            <View style={styles.gaugeContainer}>
-              <View style={styles.gaugeOuter}>
-                <View style={styles.gaugeInner}>
-                  <Text style={styles.scoreNumber}>
-                    {latestScore ?? "—"}
-                  </Text>
-
-                  <Text style={styles.scoreOutOf}>
-                    / 100
-                  </Text>
+          <View style={styles.heroCard}>
+            <View style={styles.heroTop}>
+              <View style={styles.heroTitleGroup}>
+                <View style={styles.heroIcon}>
+                  <MaterialIcons name="insights" size={23} color={COLORS.primary} />
                 </View>
+                <View>
+                  <Text style={styles.heroEyebrow}>LATEST PRACTICE</Text>
+                  <Text style={styles.heroTitle}>Your score</Text>
+                </View>
+              </View>
+              <View style={styles.scorePill}>
+                <MaterialIcons name="sports-esports" size={16} color={COLORS.primary} />
+                <Text style={styles.scorePillText}>Game practice</Text>
               </View>
             </View>
 
-            <View
-              style={styles.scoreTrack}
-              accessible
-              accessibilityLabel={latestScore === null
-                ? "No practice score recorded"
-                : `Practice score ${latestScore} out of 100`}
-            >
-              <View
-                style={[
-                  styles.scoreFill,
-                  { width: `${Math.max(0, Math.min(100, latestScore ?? 0))}%` },
-                ]}
-              />
-            </View>
-            <View style={styles.scoreScaleLabels}>
-              <Text style={styles.scoreScaleLabel}>0</Text>
-              <Text style={styles.scoreScaleLabel}>100 practice points</Text>
+            <View style={styles.scoreValueRow}>
+              <Text style={styles.scoreValue}>{latestScore === null ? "—" : latestScore}</Text>
+              <Text style={styles.scoreMaximum}>/ 100</Text>
+              {latestScore !== null ? <Text style={styles.pointsLabel}>practice points</Text> : null}
             </View>
 
             {latestScore !== null ? (
-              <Text style={styles.updatedText}>
-                Latest recorded practice score
+              <ProgressTrack value={latestScore} label={`Latest practice score ${latestScore} out of 100`} />
+            ) : (
+              <View style={styles.emptyScoreTrack}>
+                <Text style={styles.emptyScoreTrackText}>Your first completed game will appear here.</Text>
+              </View>
+            )}
+
+            <View style={styles.scoreFooter}>
+              <Text style={styles.scoreFooterLabel}>0</Text>
+              <Text style={styles.scoreFooterDate}>
+                {scoresList[0] ? `Recorded ${formatDate(scoresList[0].recordedAt)}` : "No score recorded yet"}
               </Text>
-            ) : <Text style={styles.updatedText}>Play a game to begin tracking practice.</Text>}
-          </View>
-
-          <View style={styles.guidanceCard}>
-            <View style={styles.guidanceIcon}>
-              <MaterialIcons name={practiceGuidance.icon} size={27} color={COLORS.primary} />
-            </View>
-            <View style={styles.guidanceText}>
-              <Text style={styles.guidanceTitle}>{practiceGuidance.title}</Text>
-              <Text style={styles.guidanceBody}>{practiceGuidance.body}</Text>
+              <Text style={styles.scoreFooterLabel}>100</Text>
             </View>
           </View>
 
-          {/* Weekly progress */}
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              Recent Practice Scores
+          <View style={styles.statsRow}>
+            <View style={styles.statCard}>
+              <View style={[styles.statIcon, styles.statIconGreen]}>
+                <MaterialIcons name="event-available" size={22} color={COLORS.primary} />
+              </View>
+              <Text style={styles.statValue}>{scoresList.length}</Text>
+              <Text style={styles.statLabel}>practice scores</Text>
+            </View>
+            <View style={styles.statCard}>
+              <View style={[styles.statIcon, styles.statIconPeach]}>
+                <MaterialIcons name="extension" size={22} color={COLORS.secondary} />
+              </View>
+              <Text style={styles.statValue}>{playedGameCount} of {GAMES.length}</Text>
+              <Text style={styles.statLabel}>games tried</Text>
+            </View>
+          </View>
+
+          <View style={styles.explanationCard}>
+            <View style={styles.explanationHeader}>
+              <MaterialIcons name="info-outline" size={23} color={COLORS.primary} />
+              <Text style={styles.explanationTitle}>How to read this</Text>
+            </View>
+            <Text style={styles.explanationText}>
+              The score records points from completed games. It is not a medical test, diagnosis, or dementia stage. Scores can change with the activity, tiredness, or distractions.
             </Text>
-
-            {recentScores.length > 0 ? <View style={styles.chart}>
-              {recentScores.map((item, index) => (
-                <View
-                  key={item.id}
-                  style={styles.barColumn}
-                >
-                  <View style={styles.barArea}>
-                    <View style={styles.scoreTooltip}>
-                      <Text style={styles.tooltipText}>{item.score}</Text>
-                    </View>
-
-                    <View
-                      style={[
-                        styles.bar,
-                        {
-                          height: `${Math.max(8, Math.min(100, item.score))}%`,
-                        },
-                        index === recentScores.length - 1 && styles.currentBar,
-                      ]}
-                    />
-                  </View>
-
-                  <Text style={styles.dayLabel}>{new Date(item.recordedAt).toLocaleDateString(undefined, { month: "numeric", day: "numeric" })}</Text>
-                </View>
-              ))}
-            </View> : <Text style={styles.emptyText}>Your completed game scores will appear here.</Text>}
+            <View style={styles.tipRow}>
+              <MaterialIcons name="lightbulb-outline" size={20} color={COLORS.secondary} />
+              <Text style={styles.tipText}>For a useful comparison, try the same game again when you feel rested. There is no level you need to reach.</Text>
+            </View>
           </View>
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Game Progress</Text>
-            <Text style={styles.sectionDescription}>Your saved results on this device, including practice completed offline.</Text>
-            {gameProgress.map((game) => (
-              <View key={game.id} style={styles.gameProgressRow}>
-                <View style={styles.gameProgressIcon}>
-                  <MaterialIcons name={game.plays > 0 ? "check-circle" : "sports-esports"} size={25} color={game.plays > 0 ? COLORS.primary : COLORS.outline} />
+          {caregiverAssessments.length > 0 ? <View style={styles.sectionCard}>
+            <View style={styles.sectionHeader}><View><Text style={styles.sectionTitle}>Caregiver assessments</Text><Text style={styles.sectionSubtitle}>Separate from your game-generated scores.</Text></View><View style={styles.sectionIcon}><MaterialIcons name="people-alt" size={22} color={COLORS.primary} /></View></View>
+            {caregiverAssessments.map((assessment) => <View key={assessment.id} style={styles.practiceRow}><Text style={styles.practiceDate}>{assessment.category} · {formatDate(assessment.recordedAt)}</Text><Text style={styles.explanationText}>{assessment.score == null ? "No score recorded" : `Caregiver-entered score: ${assessment.score}/100`}</Text>{assessment.notes ? <Text style={styles.explanationText}>{assessment.notes}</Text> : null}<Text style={styles.explanationText}>{assessment.reason}</Text></View>)}
+            <Text style={styles.tipText}>These are caregiver-entered observations, not a clinical diagnosis or validated test.</Text>
+          </View> : null}
+
+          <View style={styles.sectionCard}>
+            <View style={styles.sectionHeader}>
+              <View>
+                <Text style={styles.sectionTitle}>Recent practice</Text>
+                <Text style={styles.sectionSubtitle}>Each bar shows a saved score out of 100.</Text>
+              </View>
+              <View style={styles.sectionIcon}>
+                <MaterialIcons name="show-chart" size={22} color={COLORS.primary} />
+              </View>
+            </View>
+
+            {recentScores.length > 0 ? (
+              <View style={styles.practiceList}>
+                {recentScores.map((item, index) => (
+                  <PracticeScoreRow key={item.id} item={item} index={index} total={recentScores.length} />
+                ))}
+              </View>
+            ) : (
+              <View style={styles.emptyState}>
+                <MaterialIcons name="bar-chart" size={31} color={COLORS.outline} />
+                <Text style={styles.emptyTitle}>No practice scores yet</Text>
+                <Text style={styles.emptyBody}>Complete a game to start seeing your history here.</Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.sectionCard}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.gameSectionHeading}>
+                <View style={styles.sectionIcon}>
+                  <MaterialIcons name="sports-esports" size={22} color={COLORS.primary} />
                 </View>
-                <View style={styles.gameProgressText}>
-                  <Text style={styles.gameProgressTitle}>{game.title}</Text>
-                  <Text style={styles.gameProgressDetail}>
-                    {game.plays > 0
-                      ? `${game.plays} ${game.plays === 1 ? "session" : "sessions"} · best ${game.bestScore} points${game.latest && game.previous
-                        ? ` · latest ${game.latest.score} (${game.latest.score > game.previous.score ? "+" : ""}${game.latest.score - game.previous.score} vs previous)`
-                        : game.latest ? ` · latest ${game.latest.score} points` : ""}`
-                      : "Not played yet"}
+                <View style={styles.gameHeadingText}>
+                  <Text style={styles.sectionTitle}>Progress by game</Text>
+                  <Text style={styles.sectionSubtitle}>Bars use each game's own maximum score.</Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.gameList}>
+              {gameProgress.map((game) => (
+                <View key={game.id} style={styles.gameCard}>
+                  <View style={styles.gameCardTop}>
+                    <View style={[styles.gameStatusIcon, game.plays > 0 && styles.gameStatusIconPlayed]}>
+                      <MaterialIcons
+                        name={game.plays > 0 ? "check" : "sports-esports"}
+                        size={20}
+                        color={game.plays > 0 ? COLORS.primary : COLORS.outline}
+                      />
+                    </View>
+                    <View style={styles.gameCardTitleWrap}>
+                      <Text style={styles.gameTitle}>{game.title}</Text>
+                      <Text style={styles.gameSessions}>
+                        {game.plays > 0 ? `${game.plays} ${game.plays === 1 ? "session" : "sessions"}` : "Not played yet"}
+                      </Text>
+                    </View>
+                    {game.bestScore !== null ? (
+                      <Text style={styles.gamePercent}>{Math.round(game.progress)}%</Text>
+                    ) : null}
+                  </View>
+                  <ProgressTrack value={game.progress} label={`${game.title} best score progress`} compact />
+                  <Text style={styles.gameScoreDetail}>
+                    {game.bestScore !== null
+                      ? `Best ${game.bestScore} / ${game.maxScore} points${game.latest ? `  ·  latest ${game.latest.score}` : ""}`
+                      : "Complete a session to see your score here."}
                   </Text>
                 </View>
-              </View>
-            ))}
+              ))}
+            </View>
           </View>
 
-          {/* Insights */}
-          <View style={styles.insightsSection}>
-            <Text style={styles.sectionTitle}>
-              Daily Insights
-            </Text>
-
+          <View style={styles.actionsSection}>
+            <Text style={styles.actionsTitle}>Choose what feels right today</Text>
             <Pressable
-              onPress={handleMemoryGame}
-              style={({ pressed }) => [
-                styles.insightCard,
-                pressed && styles.cardPressed,
-              ]}
+              onPress={() => openAction(onMemoryGame, "Memory Game", "The memory game is not available right now.")}
+              style={({ pressed }) => [styles.actionCard, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel="Try a Memory Game"
+              accessibilityLabel="Try a memory game"
             >
-              <View style={styles.greenInsightIcon}>
-                <MaterialIcons
-                  name="extension"
-                  size={27}
-                  color={COLORS.onPrimaryContainer}
-                />
+              <View style={styles.actionIconGreen}>
+                <MaterialIcons name="extension" size={24} color={COLORS.primary} />
               </View>
-
-              <View style={styles.insightText}>
-                <Text style={styles.insightTitle}>
-                  Try a Memory Game
-                </Text>
-
-                <Text style={styles.insightDescription}>
-                  Play at a comfortable pace and take breaks when you like.
-                </Text>
+              <View style={styles.actionTextWrap}>
+                <Text style={styles.actionTitle}>Try a memory game</Text>
+                <Text style={styles.actionDescription}>Take your time and stop whenever you like.</Text>
               </View>
-
-              <MaterialIcons
-                name="chevron-right"
-                size={29}
-                color={COLORS.outline}
-              />
+              <MaterialIcons name="chevron-right" size={27} color={COLORS.outline} />
             </Pressable>
-
             <Pressable
-              onPress={handleFamilyPhotos}
-              style={({ pressed }) => [
-                styles.insightCard,
-                pressed && styles.cardPressed,
-              ]}
+              onPress={() => openAction(onFamilyPhotos, "Family Photos", "Family photos are not available right now.")}
+              style={({ pressed }) => [styles.actionCard, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel="View Family Photos"
+              accessibilityLabel="View family photos"
             >
-              <View style={styles.photoInsightIcon}>
-                <MaterialIcons
-                  name="auto-stories"
-                  size={27}
-                  color={COLORS.onSecondaryContainer}
-                />
+              <View style={styles.actionIconPeach}>
+                <MaterialIcons name="auto-stories" size={24} color={COLORS.secondary} />
               </View>
-
-              <View style={styles.insightText}>
-                <Text style={styles.insightTitle}>
-                  View Family Photos
-                </Text>
-
-                <Text style={styles.insightDescription}>
-                  Look at recent pictures shared by your family.
-                </Text>
+              <View style={styles.actionTextWrap}>
+                <Text style={styles.actionTitle}>View family photos</Text>
+                <Text style={styles.actionDescription}>Spend a few minutes with familiar memories.</Text>
               </View>
-
-              <MaterialIcons
-                name="chevron-right"
-                size={29}
-                color={COLORS.outline}
-              />
+              <MaterialIcons name="chevron-right" size={27} color={COLORS.outline} />
             </Pressable>
+            {onStartExercise ? (
+              <Pressable
+                onPress={onStartExercise}
+                style={({ pressed }) => [styles.exerciseButton, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Start daily exercise"
+              >
+                <MaterialIcons name="play-arrow" size={24} color={COLORS.surface} />
+                <Text style={styles.exerciseButtonText}>Start Daily Exercise</Text>
+              </Pressable>
+            ) : null}
           </View>
-
-          {/* Exercise */}
-          <Pressable
-            onPress={handleExercise}
-            style={({ pressed }) => [
-              styles.exerciseButton,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Start Daily Exercise"
-          >
-            <MaterialIcons
-              name="play-arrow"
-              size={28}
-              color={COLORS.onPrimary}
-            />
-
-            <Text style={styles.exerciseButtonText}>
-              Start Daily Exercise
-            </Text>
-          </Pressable>
         </ScrollView>
       </View>
     </SafeAreaView>
@@ -437,18 +427,10 @@ export default function CognitiveScoreScreen({
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-
+  safeArea: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, backgroundColor: COLORS.background },
   header: {
-    minHeight: 76,
+    minHeight: 70,
     paddingHorizontal: 16,
     backgroundColor: COLORS.background,
     borderBottomWidth: 1,
@@ -456,422 +438,103 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
-
   backButton: {
-    minWidth: 110,
-    minHeight: 54,
-    paddingHorizontal: 12,
-    borderRadius: 17,
+    minWidth: 86,
+    minHeight: 48,
+    paddingHorizontal: 10,
+    borderRadius: 16,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.outlineVariant,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
+    gap: 5,
   },
-
-  backText: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: COLORS.primary,
-  },
-
-  headerTitle: {
-    flex: 1,
-    marginLeft: 14,
-    fontSize: 24,
-    lineHeight: 31,
-    fontWeight: "800",
-    color: COLORS.text,
-  },
-
-  content: {
-    width: "100%",
-    maxWidth: 900,
-    alignSelf: "center",
-    paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 35,
-  },
-
-  pageTitle: {
-    fontSize: 30,
-    lineHeight: 38,
-    fontWeight: "800",
-    color: COLORS.text,
-  },
-
-  pageSubtitle: {
-    marginTop: 5,
-    marginBottom: 17,
-    fontSize: 16,
-    lineHeight: 23,
-    color: COLORS.textSecondary,
-  },
-
-  scoreCard: {
-    padding: 22,
-    borderRadius: 24,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.outlineVariant,
-    alignItems: "center",
-  },
-
-  guidanceCard: {
-    marginTop: 14,
-    padding: 18,
-    borderRadius: 20,
-    backgroundColor: "#E7EFE3",
-    borderWidth: 1,
-    borderColor: "#D5E2D0",
-    flexDirection: "row",
-    alignItems: "flex-start",
-  },
-
-  guidanceIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
-    backgroundColor: COLORS.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  guidanceText: {
-    flex: 1,
-    marginLeft: 13,
-  },
-
-  guidanceTitle: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: "800",
-    color: COLORS.primary,
-  },
-
-  guidanceBody: {
-    marginTop: 5,
-    fontSize: 15,
-    lineHeight: 22,
-    color: COLORS.textSecondary,
-  },
-
-  scoreHeading: {
-    fontSize: 27,
-    lineHeight: 34,
-    fontWeight: "800",
-    color: COLORS.primary,
-    textAlign: "center",
-  },
-
-  scoreDescription: {
-    marginTop: 6,
-    fontSize: 16,
-    lineHeight: 23,
-    color: COLORS.textSecondary,
-    textAlign: "center",
-  },
-
-  gaugeContainer: {
-    width: 220,
-    height: 220,
-    marginTop: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  scoreTrack: {
-    width: "100%",
-    maxWidth: 420,
-    height: 12,
-    borderRadius: 6,
-    overflow: "hidden",
-    backgroundColor: COLORS.surfaceVariant,
-  },
-
-  scoreFill: {
-    height: "100%",
-    borderRadius: 6,
-    backgroundColor: COLORS.primary,
-  },
-
-  scoreScaleLabels: {
-    width: "100%",
-    maxWidth: 420,
-    marginTop: 5,
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-
-  scoreScaleLabel: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-  },
-
-  gaugeOuter: {
-    width: 190,
-    height: 190,
-    borderRadius: 95,
-    borderWidth: 15,
-    borderColor: COLORS.surfaceVariant,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-
-  gaugeProgress: {
-    position: "absolute",
-    width: 190,
-    height: 190,
-    borderRadius: 95,
-    borderWidth: 15,
-    borderColor: COLORS.primary,
-    borderLeftColor: "transparent",
-    borderBottomColor: "transparent",
-    transform: [{ rotate: "-45deg" }],
-  },
-
-  gaugeInner: {
-    width: 145,
-    height: 145,
-    borderRadius: 73,
-    backgroundColor: COLORS.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  scoreNumber: {
-    fontSize: 47,
-    lineHeight: 55,
-    fontWeight: "900",
-    color: COLORS.primary,
-  },
-
-  scoreOutOf: {
-    marginTop: 1,
-    fontSize: 17,
-    color: COLORS.textSecondary,
-  },
-
-  updatedText: {
-    marginTop: 2,
-    fontSize: 13,
-    color: COLORS.secondary,
-  },
-
-  card: {
-    marginTop: 16,
-    padding: 20,
-    borderRadius: 22,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.outlineVariant,
-  },
-
-  sectionTitle: {
-    marginBottom: 19,
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: "800",
-    color: COLORS.text,
-  },
-
-  sectionDescription: {
-    marginTop: -10,
-    marginBottom: 14,
-    fontSize: 15,
-    lineHeight: 22,
-    color: COLORS.textSecondary,
-  },
-
-  emptyText: {
-    paddingVertical: 18,
-    fontSize: 16,
-    lineHeight: 24,
-    color: COLORS.textSecondary,
-    textAlign: "center",
-  },
-
-  gameProgressRow: {
-    minHeight: 70,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.outlineVariant,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  gameProgressIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: COLORS.surfaceLow,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  gameProgressText: {
-    flex: 1,
-    marginLeft: 12,
-  },
-
-  gameProgressTitle: {
-    fontSize: 17,
-    lineHeight: 23,
-    fontWeight: "800",
-    color: COLORS.text,
-  },
-
-  gameProgressDetail: {
-    marginTop: 2,
-    fontSize: 15,
-    lineHeight: 21,
-    color: COLORS.textSecondary,
-  },
-
-  chart: {
-    height: 190,
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 8,
-  },
-
-  barColumn: {
-    flex: 1,
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
-
-  barArea: {
-    width: "100%",
-    height: 145,
-    justifyContent: "flex-end",
-    position: "relative",
-  },
-
-  bar: {
-    width: "100%",
-    minHeight: 10,
-    backgroundColor: COLORS.surfaceVariant,
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
-  },
-
-  currentBar: {
-    backgroundColor: COLORS.primary,
-  },
-
-  mutedBar: {
-    opacity: 0.55,
-  },
-
-  scoreTooltip: {
-    position: "absolute",
-    top: -2,
-    alignSelf: "center",
-    backgroundColor: COLORS.secondary,
-    borderRadius: 9,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    zIndex: 2,
-  },
-
-  tooltipText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: COLORS.surface,
-  },
-
-  dayLabel: {
-    marginTop: 8,
-    fontSize: 14,
-    fontWeight: "700",
-    color: COLORS.textSecondary,
-  },
-
-  currentDayLabel: {
-    color: COLORS.primary,
-  },
-
-  insightsSection: {
-    marginTop: 20,
-  },
-
-  insightCard: {
-    minHeight: 100,
-    marginBottom: 12,
-    padding: 15,
-    borderRadius: 20,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.outlineVariant,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  greenInsightIcon: {
-    width: 54,
-    height: 54,
-    borderRadius: 18,
-    backgroundColor: COLORS.primaryContainer,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  photoInsightIcon: {
-    width: 54,
-    height: 54,
-    borderRadius: 18,
-    backgroundColor: COLORS.secondaryContainer,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  insightText: {
-    flex: 1,
-    marginHorizontal: 13,
-  },
-
-  insightTitle: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: "800",
-    color: COLORS.text,
-  },
-
-  insightDescription: {
-    marginTop: 3,
-    fontSize: 14,
-    lineHeight: 20,
-    color: COLORS.textSecondary,
-  },
-
-  exerciseButton: {
-    minHeight: 60,
-    marginTop: 7,
-    borderRadius: 18,
-    backgroundColor: COLORS.primary,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-
-  exerciseButtonText: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: COLORS.onPrimary,
-  },
-
-  pressed: {
-    opacity: 0.75,
-    transform: [{ scale: 0.98 }],
-  },
-
-  cardPressed: {
-    backgroundColor: COLORS.surfaceLow,
-  },
+  backText: { fontSize: 16, fontWeight: "800", color: COLORS.primary },
+  headerTitle: { flex: 1, marginLeft: 12, fontSize: 22, lineHeight: 29, fontWeight: "800", color: COLORS.text },
+  content: { width: "100%", maxWidth: 900, alignSelf: "center", paddingHorizontal: 18, paddingTop: 19, paddingBottom: 38 },
+  pageHeading: { flexDirection: "row", alignItems: "center", marginBottom: 18 },
+  headingIcon: { width: 54, height: 54, borderRadius: 18, backgroundColor: COLORS.primarySoft, alignItems: "center", justifyContent: "center" },
+  headingText: { flex: 1, marginLeft: 13 },
+  pageTitle: { fontSize: 26, lineHeight: 33, fontWeight: "900", color: COLORS.text },
+  pageSubtitle: { marginTop: 2, fontSize: 15, lineHeight: 21, color: COLORS.textSecondary },
+  errorCard: { marginBottom: 12, padding: 14, borderRadius: 16, backgroundColor: "#F9E8E3", flexDirection: "row", alignItems: "center", gap: 9 },
+  errorText: { flex: 1, fontSize: 14, lineHeight: 20, color: COLORS.error },
+  loadingCard: { minHeight: 90, marginBottom: 13, borderRadius: 18, backgroundColor: COLORS.surface, alignItems: "center", justifyContent: "center", gap: 8 },
+  loadingText: { fontSize: 14, color: COLORS.textSecondary },
+  heroCard: { padding: 20, borderRadius: 24, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.outlineVariant },
+  heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  heroTitleGroup: { flexDirection: "row", alignItems: "center", flex: 1 },
+  heroIcon: { width: 45, height: 45, borderRadius: 15, backgroundColor: COLORS.primarySoft, alignItems: "center", justifyContent: "center", marginRight: 11 },
+  heroEyebrow: { fontSize: 11, lineHeight: 16, fontWeight: "900", letterSpacing: 0.7, color: COLORS.textSecondary },
+  heroTitle: { marginTop: 1, fontSize: 19, lineHeight: 25, fontWeight: "800", color: COLORS.text },
+  scorePill: { minHeight: 31, paddingHorizontal: 9, borderRadius: 16, backgroundColor: COLORS.primarySoft, flexDirection: "row", alignItems: "center", gap: 4 },
+  scorePillText: { fontSize: 11, fontWeight: "800", color: COLORS.primary },
+  scoreValueRow: { flexDirection: "row", alignItems: "baseline", marginTop: 16, marginBottom: 12 },
+  scoreValue: { fontSize: 57, lineHeight: 66, fontWeight: "900", color: COLORS.primary },
+  scoreMaximum: { marginLeft: 5, fontSize: 21, fontWeight: "700", color: COLORS.textSecondary },
+  pointsLabel: { marginLeft: "auto", fontSize: 13, fontWeight: "700", color: COLORS.secondary },
+  progressTrack: { height: 15, borderRadius: 8, overflow: "hidden", backgroundColor: COLORS.track },
+  progressTrackCompact: { height: 10, borderRadius: 5 },
+  progressFill: { height: "100%", borderRadius: 8, backgroundColor: COLORS.primary },
+  emptyScoreTrack: { minHeight: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: COLORS.surfaceLow, justifyContent: "center" },
+  emptyScoreTrackText: { fontSize: 13, color: COLORS.textSecondary },
+  scoreFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 7 },
+  scoreFooterLabel: { fontSize: 12, fontWeight: "700", color: COLORS.textSecondary },
+  scoreFooterDate: { flex: 1, marginHorizontal: 8, fontSize: 12, color: COLORS.textSecondary, textAlign: "center" },
+  statsRow: { flexDirection: "row", gap: 11, marginTop: 12 },
+  statCard: { flex: 1, minHeight: 122, padding: 14, borderRadius: 19, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.outlineVariant },
+  statIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  statIconGreen: { backgroundColor: COLORS.primarySoft },
+  statIconPeach: { backgroundColor: COLORS.secondarySoft },
+  statValue: { marginTop: 5, fontSize: 23, lineHeight: 29, fontWeight: "900", color: COLORS.text },
+  statLabel: { marginTop: 1, fontSize: 13, color: COLORS.textSecondary },
+  explanationCard: { marginTop: 13, padding: 17, borderRadius: 20, backgroundColor: "#F1F5EC", borderWidth: 1, borderColor: "#D9E4D3" },
+  explanationHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  explanationTitle: { fontSize: 18, lineHeight: 24, fontWeight: "900", color: COLORS.primary },
+  explanationText: { marginTop: 8, fontSize: 15, lineHeight: 22, color: COLORS.textSecondary },
+  tipRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginTop: 11, paddingTop: 11, borderTopWidth: 1, borderTopColor: "#D9E4D3" },
+  tipText: { flex: 1, fontSize: 14, lineHeight: 21, fontWeight: "600", color: COLORS.secondary },
+  sectionCard: { marginTop: 14, padding: 17, borderRadius: 21, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.outlineVariant },
+  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  sectionTitle: { fontSize: 21, lineHeight: 28, fontWeight: "900", color: COLORS.text },
+  sectionSubtitle: { marginTop: 2, fontSize: 13, lineHeight: 19, color: COLORS.textSecondary },
+  sectionIcon: { width: 41, height: 41, borderRadius: 14, backgroundColor: COLORS.primarySoft, alignItems: "center", justifyContent: "center" },
+  practiceList: { marginTop: 4 },
+  practiceRow: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: COLORS.outlineVariant },
+  practiceRowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
+  practiceDateWrap: { flexDirection: "row", alignItems: "center", gap: 7 },
+  practiceDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: COLORS.outlineVariant },
+  practiceDotLatest: { backgroundColor: COLORS.primary },
+  practiceDate: { fontSize: 15, lineHeight: 21, fontWeight: "700", color: COLORS.text },
+  latestTag: { marginLeft: 2, fontSize: 10, fontWeight: "900", letterSpacing: 0.5, color: COLORS.primary },
+  practiceScore: { fontSize: 16, fontWeight: "900", color: COLORS.primary },
+  practiceScoreUnit: { fontSize: 12, fontWeight: "600", color: COLORS.textSecondary },
+  emptyState: { minHeight: 150, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+  emptyTitle: { marginTop: 6, fontSize: 17, fontWeight: "800", color: COLORS.text },
+  emptyBody: { marginTop: 3, fontSize: 14, lineHeight: 20, color: COLORS.textSecondary, textAlign: "center" },
+  gameSectionHeading: { flexDirection: "row", alignItems: "center", flex: 1 },
+  gameHeadingText: { flex: 1, marginLeft: 10 },
+  gameList: { gap: 10 },
+  gameCard: { padding: 13, borderRadius: 17, backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.outlineVariant },
+  gameCardTop: { flexDirection: "row", alignItems: "center", marginBottom: 10 },
+  gameStatusIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: COLORS.surfaceLow, alignItems: "center", justifyContent: "center" },
+  gameStatusIconPlayed: { backgroundColor: COLORS.primarySoft },
+  gameCardTitleWrap: { flex: 1, marginLeft: 10 },
+  gameTitle: { fontSize: 15, lineHeight: 20, fontWeight: "800", color: COLORS.text },
+  gameSessions: { marginTop: 1, fontSize: 12, color: COLORS.textSecondary },
+  gamePercent: { marginLeft: 8, fontSize: 17, fontWeight: "900", color: COLORS.primary },
+  gameScoreDetail: { marginTop: 6, fontSize: 12, lineHeight: 18, color: COLORS.textSecondary },
+  actionsSection: { marginTop: 20 },
+  actionsTitle: { marginBottom: 10, fontSize: 20, lineHeight: 27, fontWeight: "900", color: COLORS.text },
+  actionCard: { minHeight: 82, marginBottom: 10, padding: 13, borderRadius: 18, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.outlineVariant, flexDirection: "row", alignItems: "center" },
+  actionIconGreen: { width: 46, height: 46, borderRadius: 15, backgroundColor: COLORS.primarySoft, alignItems: "center", justifyContent: "center" },
+  actionIconPeach: { width: 46, height: 46, borderRadius: 15, backgroundColor: COLORS.secondarySoft, alignItems: "center", justifyContent: "center" },
+  actionTextWrap: { flex: 1, marginHorizontal: 11 },
+  actionTitle: { fontSize: 16, lineHeight: 22, fontWeight: "800", color: COLORS.text },
+  actionDescription: { marginTop: 2, fontSize: 13, lineHeight: 18, color: COLORS.textSecondary },
+  exerciseButton: { minHeight: 56, marginTop: 3, borderRadius: 17, backgroundColor: COLORS.primary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
+  exerciseButtonText: { fontSize: 16, fontWeight: "800", color: COLORS.surface },
+  pressed: { opacity: 0.75, transform: [{ scale: 0.985 }] },
 });

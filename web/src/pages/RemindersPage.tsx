@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Bell, CalendarClock, Check, CheckCheck, CircleAlert, Clock3, Plus, Trash2 } from "lucide-react";
+import { Bell, CalendarClock, Check, CheckCheck, CircleAlert, Clock3, Pencil, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { AlertItem, RepeatType, TaskItem } from "../api/types";
 import { api } from "../api/client";
@@ -27,7 +27,7 @@ function useCarePatients(token: string | null, caregiver: boolean) {
     const result = await api.patients(token);
     return result.patients;
   }, [caregiver, token]);
-  return useResource(load);
+  return useResource(load, caregiver ? 30_000 : 0);
 }
 
 export function RemindersPage() {
@@ -43,6 +43,7 @@ export function RemindersPage() {
   const [alertsError, setAlertsError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"tasks" | "alerts">("tasks");
   const [showForm, setShowForm] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [form, setForm] = useState({ title: "", description: "", category: "Daily care", scheduledAt: localDateTimeAfterHour(), repeatType: "NONE" as RepeatType, reminderEnabled: true });
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -51,8 +52,25 @@ export function RemindersPage() {
   const [alertRevision, setAlertRevision] = useState(0);
 
   useEffect(() => {
-    if (!caregiverMode || !patients?.length) return;
-    setSelectedPatient((current) => current || patients[0]?.patientId || patients[0]?.patient?.id || "");
+    const refresh = () => {
+      if (document.visibilityState !== "hidden") {
+        setTaskRevision((value) => value + 1);
+        setAlertRevision((value) => value + 1);
+      }
+    };
+    const interval = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!caregiverMode || !patients) return;
+    setSelectedPatient((current) => patients.some((patient) => patient.patientId === current || patient.patient?.id === current)
+      ? current
+      : patients[0]?.patientId || patients[0]?.patient?.id || "");
   }, [caregiverMode, patients]);
 
   useEffect(() => {
@@ -98,17 +116,24 @@ export function RemindersPage() {
     setActionError(null);
     setActionMessage(null);
     try {
-      await api.createTask(token, {
+      const taskInput = {
         title: form.title.trim(),
         description: form.description.trim(),
         category: form.category.trim(),
         scheduledAt: new Date(form.scheduledAt).toISOString(),
         reminderEnabled: form.reminderEnabled,
         repeatType: form.repeatType,
-      }, caregiverMode ? selectedPatient : undefined);
+      };
+      if (editingTaskId) {
+        await api.updateTask(token, editingTaskId, taskInput, caregiverMode ? selectedPatient : undefined);
+      } else {
+        await api.createTask(token, taskInput, caregiverMode ? selectedPatient : undefined);
+      }
+      const wasEditing = Boolean(editingTaskId);
+      setEditingTaskId(null);
       setForm({ title: "", description: "", category: "Daily care", scheduledAt: localDateTimeAfterHour(), repeatType: "NONE", reminderEnabled: true });
       setShowForm(false);
-      setActionMessage("Reminder saved.");
+      setActionMessage(wasEditing ? "Reminder updated." : "Reminder saved.");
       reloadTasks();
     } catch (reason) {
       setActionError(reason instanceof Error ? reason.message : "Unable to save this reminder.");
@@ -126,6 +151,21 @@ export function RemindersPage() {
     } catch (reason) {
       setActionError(reason instanceof Error ? reason.message : "Unable to update this reminder.");
     }
+  }
+
+  function editTask(task: TaskItem) {
+    setEditingTaskId(task.id);
+    const date = new Date(task.scheduledAt);
+    const localDateTime = new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+    setForm({
+      title: task.title,
+      description: task.description || "",
+      category: task.category || "Daily care",
+      scheduledAt: localDateTime,
+      repeatType: task.repeatType,
+      reminderEnabled: task.reminderEnabled,
+    });
+    setShowForm(true);
   }
 
   async function removeTask(task: TaskItem) {
@@ -167,8 +207,8 @@ export function RemindersPage() {
 
       {activeTab === "tasks" ? (
         <div className="page-stack-sm">
-          {showForm ? <form className="panel task-form" onSubmit={submitTask}><div className="panel-heading"><div><span className="section-kicker">MAKE A PLAN</span><h2>New reminder</h2></div></div><div className="form-grid"><label className="form-field"><span>What should be remembered?</span><input required maxLength={120} value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="e.g. Take morning medicine" /></label><label className="form-field"><span>Date and time</span><input type="datetime-local" required value={form.scheduledAt} onChange={(event) => setForm((current) => ({ ...current, scheduledAt: event.target.value }))} /></label><label className="form-field"><span>Category</span><input maxLength={60} value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} placeholder="e.g. Health" /></label><label className="form-field"><span>Repeat</span><select value={form.repeatType} onChange={(event) => setForm((current) => ({ ...current, repeatType: event.target.value as RepeatType }))}><option value="NONE">Does not repeat</option><option value="DAILY">Every day</option><option value="WEEKLY">Every week</option><option value="MONTHLY">Every month</option></select></label><label className="form-field form-span-two"><span>Note (optional)</span><textarea rows={2} maxLength={500} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Add a little context" /></label><label className="check-row form-span-two"><input type="checkbox" checked={form.reminderEnabled} onChange={(event) => setForm((current) => ({ ...current, reminderEnabled: event.target.checked }))} /><span>Enable this reminder</span></label></div><div className="form-actions"><button type="button" className="button button-outline" onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !canCreate}>{busy ? "Saving…" : "Save reminder"}</button></div></form> : null}
-          {tasksLoading ? <LoadingState label="Loading reminders…" /> : tasksError ? <ErrorState message={tasksError} onRetry={reloadTasks} /> : activeTasks.length ? <section className="panel"><div className="panel-heading"><div><span className="section-kicker">UPCOMING</span><h2>{activeTasks.length} {activeTasks.length === 1 ? "reminder" : "reminders"}</h2></div></div><ul className="task-list">{activeTasks.map((task) => <li className="task-row" key={task.id}><button type="button" className="task-complete" onClick={() => markComplete(task)} aria-label={`Mark ${task.title} complete`}><Check aria-hidden="true" /></button><span className="task-row-main"><strong>{task.title}</strong><small><Clock3 aria-hidden="true" /> {formattedDate(task.scheduledAt)} {task.category ? `· ${task.category}` : ""}</small>{task.description ? <span className="task-description">{task.description}</span> : null}</span><span className="task-repeat">{task.repeatType === "NONE" ? "One time" : task.repeatType.toLowerCase()}</span><button type="button" className="icon-button row-delete" onClick={() => removeTask(task)} aria-label={`Delete ${task.title}`}><Trash2 aria-hidden="true" /></button></li>)}</ul></section> : <section className="panel"><EmptyState title={canCreate ? "Nothing planned yet" : "Choose a patient"} description={canCreate ? "Add a reminder when there’s something you’d like to keep in view." : "Connect a patient before managing their reminders."} action={canCreate ? <button className="button button-soft" type="button" onClick={() => setShowForm(true)}><Plus className="h-4 w-4" /> Add reminder</button> : null} /></section>}
+          {showForm ? <form className="panel task-form" onSubmit={submitTask}><div className="panel-heading"><div><span className="section-kicker">MAKE A PLAN</span><h2>{editingTaskId ? "Edit reminder" : "New reminder"}</h2></div></div><div className="form-grid"><label className="form-field"><span>What should be remembered?</span><input required maxLength={120} value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="e.g. Take morning medicine" /></label><label className="form-field"><span>Date and time</span><input type="datetime-local" required value={form.scheduledAt} onChange={(event) => setForm((current) => ({ ...current, scheduledAt: event.target.value }))} /></label><label className="form-field"><span>Category</span><input maxLength={60} value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} placeholder="e.g. Health" /></label><label className="form-field"><span>Repeat</span><select value={form.repeatType} onChange={(event) => setForm((current) => ({ ...current, repeatType: event.target.value as RepeatType }))}><option value="NONE">Does not repeat</option><option value="DAILY">Every day</option><option value="WEEKLY">Every week</option><option value="MONTHLY">Every month</option></select></label><label className="form-field form-span-two"><span>Note (optional)</span><textarea rows={2} maxLength={500} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Add a little context" /></label><label className="check-row form-span-two"><input type="checkbox" checked={form.reminderEnabled} onChange={(event) => setForm((current) => ({ ...current, reminderEnabled: event.target.checked }))} /><span>Enable this reminder</span></label></div><div className="form-actions"><button type="button" className="button button-outline" onClick={() => { setShowForm(false); setEditingTaskId(null); }}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !canCreate}>{busy ? "Saving…" : editingTaskId ? "Update reminder" : "Save reminder"}</button></div></form> : null}
+          {tasksLoading ? <LoadingState label="Loading reminders…" /> : tasksError ? <ErrorState message={tasksError} onRetry={reloadTasks} /> : activeTasks.length ? <section className="panel"><div className="panel-heading"><div><span className="section-kicker">UPCOMING</span><h2>{activeTasks.length} {activeTasks.length === 1 ? "reminder" : "reminders"}</h2></div></div><ul className="task-list">{activeTasks.map((task) => <li className="task-row" key={task.id}><button type="button" className="task-complete" onClick={() => markComplete(task)} aria-label={`Mark ${task.title} complete`}><Check aria-hidden="true" /></button><span className="task-row-main"><strong>{task.title}</strong><small><Clock3 aria-hidden="true" /> {formattedDate(task.scheduledAt)} {task.category ? `· ${task.category}` : ""}</small>{task.description ? <span className="task-description">{task.description}</span> : null}</span><span className="task-repeat">{task.repeatType === "NONE" ? "One time" : task.repeatType.toLowerCase()}</span><button type="button" className="icon-button" onClick={() => editTask(task)} aria-label={`Edit ${task.title}`}><Pencil aria-hidden="true" /></button><button type="button" className="icon-button row-delete" onClick={() => removeTask(task)} aria-label={`Delete ${task.title}`}><Trash2 aria-hidden="true" /></button></li>)}</ul></section> : <section className="panel"><EmptyState title={canCreate ? "Nothing planned yet" : "Choose a patient"} description={canCreate ? "Add a reminder when there’s something you’d like to keep in view." : "Connect a patient before managing their reminders."} action={canCreate ? <button className="button button-soft" type="button" onClick={() => setShowForm(true)}><Plus className="h-4 w-4" /> Add reminder</button> : null} /></section>}
           {!tasksLoading && !tasksError && completedTasks.length ? <section className="panel completed-panel"><div className="panel-heading"><div><span className="section-kicker">DONE</span><h2>Completed</h2></div><CheckCheck aria-hidden="true" /></div><ul className="completed-list">{completedTasks.slice(0, 8).map((task) => <li key={task.id}><span><Check aria-hidden="true" /></span><strong>{task.title}</strong><small>{formattedDate(task.scheduledAt)}</small></li>)}</ul></section> : null}
         </div>
       ) : alertsLoading ? <LoadingState label="Loading alerts…" /> : alertsError ? <ErrorState message={alertsError} onRetry={reloadAlerts} /> : alerts.length ? <section className="alert-list">{alerts.map((alert) => <article className={`panel alert-card alert-card-${alert.status.toLowerCase()}`} key={alert.id}><div className="alert-card-icon"><CircleAlert aria-hidden="true" /></div><div className="alert-card-content"><div className="alert-card-top"><span className="alert-category">{alert.badge || alert.typeLabel}</span><time>{formattedDate(alert.createdAt)}</time></div><h2>{alert.title}</h2><p>{alert.description}</p><span className={`status-chip status-${alert.status.toLowerCase()}`}>{alert.status.toLowerCase().replace("_", " ")}</span></div><div className="alert-card-actions">{alert.status === "ACTIVE" ? <button className="button button-outline" type="button" onClick={() => alertAction(alert, "acknowledge")}>Acknowledge</button> : null}{alert.status !== "RESOLVED" ? <button className="button button-soft" type="button" onClick={() => alertAction(alert, "resolve")}>Resolve</button> : null}</div></article>)}</section> : <section className="panel"><EmptyState title="No alerts to show" description="New alerts from your SmritiCare care activity will appear here." /></section>}

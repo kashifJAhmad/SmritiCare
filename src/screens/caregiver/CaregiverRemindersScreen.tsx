@@ -15,6 +15,7 @@ import {
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 import { API_BASE_URL } from "../../constants/api";
+import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { getToken } from "../../services/authStorage";
 import CaregiverPatientTasks from "./CaregiverPatientTasks";
 
@@ -115,7 +116,7 @@ export default function CaregiverRemindersScreen({
   const [refreshing, setRefreshing] = useState(false);
 
   const loadPatients = useCallback(
-    async (showRefreshing = false) => {
+    async (showRefreshing = false, silent = false) => {
       try {
         if (showRefreshing) {
           setRefreshing(true);
@@ -168,12 +169,14 @@ export default function CaregiverRemindersScreen({
             : null;
         });
       } catch (error) {
-        showMessage(
-          "Patient reminders",
-          error instanceof Error
-            ? error.message
-            : "Unable to load connected patients."
-        );
+        if (!silent) {
+          showMessage(
+            "Patient reminders",
+            error instanceof Error
+              ? error.message
+              : "Unable to load connected patients."
+          );
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -185,6 +188,8 @@ export default function CaregiverRemindersScreen({
   useEffect(() => {
     loadPatients();
   }, [loadPatients]);
+
+  useForegroundRefresh(() => loadPatients(true, true));
 
   const selectedPatient =
     patients.find(

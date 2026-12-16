@@ -3,7 +3,6 @@ import { Request, Response } from "express";
 import {
   createInvite,
   connectPatient,
-  connectCaregiverToPatient,
   getOrCreatePatientCode,
   getCaregiverPatients,
   getPatientCaregiver,
@@ -13,6 +12,7 @@ import {
   CaregiverConnectionValidationError,
 } from "../services/caregiverConnection.service";
 import { ProfileImageSerializationError, resolveProfileImage } from "../services/storage.service";
+import { createConnectionRequest } from "../services/caregiverEcosystem.service";
 
 function caregiverErrorResponse(res: Response, error: unknown): Response {
   if (error instanceof CaregiverConnectionValidationError) {
@@ -165,16 +165,8 @@ export async function connectToPatient(
 
     const patientCode = req.body?.patientCode;
 
-    const connection =
-      await connectCaregiverToPatient(
-        userId,
-        patientCode,
-      );
-
-    return res.status(201).json({
-      success: true,
-      connection: await serializeConnectionProfileImages(connection),
-    });
+    const request = await createConnectionRequest(userId, patientCode);
+    return res.status(201).json({ success: true, request, message: "Request sent. The patient must accept before a care connection is created." });
   } catch (error) {
     return caregiverErrorResponse(res, error);
   }

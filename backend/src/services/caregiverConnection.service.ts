@@ -593,10 +593,12 @@ export async function removeConnection(
     );
   }
 
-  await prisma.caregiverPatient.delete({
-    where: {
-      id: connectionId,
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.caregiverPatient.delete({ where: { id: connectionId } });
+    await tx.caregiverConnectionRequest.updateMany({
+      where: { caregiverId: connection.caregiverId, patientId: connection.patientId, status: "ACCEPTED" },
+      data: { status: "DISCONNECTED", disconnectedAt: new Date(), actionedById: userId },
+    });
   });
 
   return {

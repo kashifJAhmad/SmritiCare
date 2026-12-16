@@ -1,5 +1,7 @@
 import { Request, Response } from "express";
 import { prisma } from "../config/database";
+import { requireCaregiverPatientAccess } from "../services/caregiverAccess.service";
+import { UserRole } from "@prisma/client";
 import {
   createMemoryObjectKey,
   deleteMemoryObject,
@@ -12,8 +14,9 @@ const audioTypes = new Set(["audio/m4a", "audio/mp4", "audio/aac", "audio/webm",
 
 export async function uploadMemoryMediaController(req: Request, res: Response) {
   const file = req.file;
-  const userId = req.userId;
-  if (!userId) return res.status(401).json({ success: false, message: "Authentication required." });
+  const actorId = req.userId;
+  if (!actorId) return res.status(401).json({ success: false, message: "Authentication required." });
+  const patientId = typeof req.params.patientId === "string" ? req.params.patientId : actorId;
   if (!file || !file.buffer || file.size <= 0) return res.status(400).json({ success: false, message: "No photo or audio file was uploaded." });
   if (file.size > 25 * 1024 * 1024) return res.status(400).json({ success: false, message: "File size must not exceed 25 MB." });
 
@@ -30,11 +33,20 @@ export async function uploadMemoryMediaController(req: Request, res: Response) {
   let objectKey: string | undefined;
   let persisted = false;
   try {
-    objectKey = createMemoryObjectKey(userId, file.mimetype);
+    const actor = await prisma.user.findUnique({ where: { id: actorId }, select: { role: true } });
+    if (!actor) return res.status(401).json({ success: false, message: "Authentication required." });
+    if (patientId !== actorId) {
+      if (actor.role !== UserRole.CAREGIVER) return res.status(403).json({ success: false, message: "Only a caregiver can upload to a patient's gallery." });
+      await requireCaregiverPatientAccess(actorId, patientId);
+    }
+    objectKey = createMemoryObjectKey(patientId, file.mimetype);
     await uploadMemoryObject(objectKey, file.buffer, file.mimetype);
     const memory = await prisma.memory.create({
       data: {
-        userId,
+        userId: patientId,
+        createdById: actorId,
+        updatedById: actorId,
+        createdByRole: actor.role,
         title,
         description: description || null,
         category: category || null,
@@ -47,7 +59,7 @@ export async function uploadMemoryMediaController(req: Request, res: Response) {
     return res.status(201).json({ success: true, message: "Memory saved successfully.", memory: await serializeMemoryMedia(memory) });
   } catch {
     if (objectKey && !persisted) {
-      try { await deleteMemoryObject(objectKey, userId); } catch { /* Best-effort cleanup; do not expose storage details. */ }
+      try { await deleteMemoryObject(objectKey, patientId); } catch { /* Best-effort cleanup; do not expose storage details. */ }
     }
     return res.status(500).json({ success: false, message: "Unable to upload memory." });
   }

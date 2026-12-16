@@ -30,6 +30,8 @@ import {
 } from "../../services/profile.service";
 import { getToken } from "../../services/authStorage";
 import { API_BASE_URL } from "../../constants/api";
+import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
+import { clearCurrentUserOfflineApiCache } from "../../services/offlineApi";
 
 type EmergencyContact = {
   id: string;
@@ -395,6 +397,13 @@ export default function CaregiverProfileScreen({
     [],
   );
 
+  const refreshPatients = useCallback(async () => {
+    const token = await getToken();
+    if (token) await loadPatients(token);
+  }, [loadPatients]);
+
+  useForegroundRefresh(refreshPatients);
+
   const loadProfile = useCallback(
     async (showRefreshing = false) => {
       try {
@@ -552,7 +561,7 @@ export default function CaregiverProfileScreen({
       }
 
       const response = await apiFetch(
-        `${API_BASE_URL}/api/caregiver-connections/connect-patient`,
+        `${API_BASE_URL}/api/caregiver-ecosystem/connection-requests`,
         {
           method: "POST",
           headers: {
@@ -581,8 +590,8 @@ export default function CaregiverProfileScreen({
       await loadPatients(token);
 
       showMessage(
-        "Patient connected",
-        "The patient has been connected to your caregiver account.",
+        "Request sent",
+        "The request is pending. The patient must accept before a connection is created.",
       );
     } catch (error) {
       showMessage(
@@ -629,6 +638,8 @@ export default function CaregiverProfileScreen({
                 "Unable to disconnect this patient.",
             );
           }
+
+          await clearCurrentUserOfflineApiCache();
 
           await loadPatients(token);
 

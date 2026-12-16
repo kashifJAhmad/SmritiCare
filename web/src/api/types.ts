@@ -76,6 +76,9 @@ export interface TaskInput {
 
 export interface MemoryItem {
   id: string;
+  createdById?: string | null;
+  updatedById?: string | null;
+  createdByRole?: UserRole | null;
   userId: string;
   title: string;
   description: string | null;
@@ -129,6 +132,16 @@ export interface CaregiverConnection {
   caregiver?: UserProfile;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CaregiverConnectionRequest {
+  id: string;
+  caregiverId: string;
+  patientId: string;
+  status: "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED" | "DISCONNECTED";
+  requestedAt: string;
+  caregiver?: Pick<UserProfile, "id" | "fullName" | "profileImageUrl">;
+  patient?: Pick<UserProfile, "id" | "fullName">;
 }
 
 export interface ApiEnvelope<T> {
