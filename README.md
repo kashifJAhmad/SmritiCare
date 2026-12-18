@@ -1,374 +1,434 @@
-# 🧠 SmritiCare
+<div align="center">
+  <img src="assets/images/logo.png" alt="SmritiCare logo" width="150" />
+  <h1>SmritiCare</h1>
+  <p><strong>Memory support and caregiver coordination, built around privacy and patient choice.</strong></p>
+  <p>
+    <a href="https://github.com/kashifJAhmad/SmritiCare"><img src="https://img.shields.io/badge/React%20Native-0.86.3-61DAFB?logo=react&logoColor=white" alt="React Native 0.86.3"></a>
+    <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.8%2B-3178C6?logo=typescript&logoColor=white" alt="TypeScript"></a>
+    <a href="https://expressjs.com/"><img src="https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white" alt="Express 5"></a>
+    <a href="https://www.prisma.io/"><img src="https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white" alt="Prisma 7"></a>
+    <a href="https://supabase.com/database"><img src="https://img.shields.io/badge/PostgreSQL-Supabase-3FCF8E?logo=supabase&logoColor=white" alt="Supabase PostgreSQL"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
+  </p>
+</div>
 
-[![React Native](https://img.shields.io/badge/React%20Native-0.86.3-61DAFB.svg)](https://reactnative.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8%2B-3178C6.svg)](https://www.typescriptlang.org/)
-[![Node.js & Express](https://img.shields.io/badge/Backend-Express%205%20%7C%20Node.js-green.svg)](https://expressjs.com/)
-[![Prisma ORM](https://img.shields.io/badge/ORM-Prisma%207-2D3748.svg)](https://www.prisma.io/)
-[![Database](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-3FCF8E.svg)](https://supabase.com/database)
+SmritiCare is a supportive platform for people experiencing memory difficulties and the people they trust to help care for them. The repository contains an Android application, a browser-based web application, and a shared Express API backed by PostgreSQL. It brings personal memories, everyday routines, caregiver coordination, and selected medical records into one application.
 
-**SmritiCare** is a mobile cognitive-care and memory-support platform engineered to support individuals experiencing cognitive decline, dementia, or Alzheimer's disease, alongside their family members and professional caregivers. Built with an **offline-first** architecture, culturally resonant cognitive stimulation games, voice assistance, emergency distress triggers, and synchronized caregiver monitoring, SmritiCare ensures continuous care continuity even in remote and low-connectivity environments.
+> **Care note:** SmritiCare is an assistance and organization tool. It is not a medical device and does not diagnose, treat, or replace professional medical advice.
 
----
+## Contents
 
-## 🏗️ System Architecture
+- [Vision](#vision)
+- [Features and implementation status](#features-and-implementation-status)
+- [Technology](#technology)
+- [Architecture](#architecture)
+- [Repository layout](#repository-layout)
+- [Database model](#database-model)
+- [Authentication and security](#authentication-and-security)
+- [Medical document workflow](#medical-document-workflow)
+- [API reference](#api-reference)
+- [Local development](#local-development)
+- [Configuration](#configuration)
+- [Deployment](#deployment)
+- [Testing](#testing)
+- [Screenshots and assets](#screenshots-and-assets)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License](#license)
+- [Project information](#project-information)
 
-```mermaid
-flowchart TD
-    subgraph MobileClient["Mobile Application (React Native CLI 0.86.3)"]
-        UI["UI Layer (Patient & Caregiver Screens)"]
-        NetMon["Network Monitor (@react-native-community/netinfo)"]
-        SyncMgr["Sync Manager"]
-        
-        subgraph LocalStore["Local Persistence Layer"]
-            SQLite[("Local SQLite Database (react-native-nitro-sqlite)")]
-            AsyncStorage[("AsyncStorage Fallback")]
-            SyncQ[("Sync Queue (Pending Mutations)")]
-        end
-        
-        UI --> LocalStore
-        UI --> SyncMgr
-        NetMon --> SyncMgr
-        SyncMgr --> SyncQ
-    end
+## Vision
 
-    subgraph BackendAPI["Backend Services (Node.js & Express 5)"]
-        AuthMiddleware["JWT Authentication Middleware"]
-        UploadMulter["Media Handler (Multer)"]
-        
-        subgraph Controllers["API Controllers & Routes"]
-            AuthRoutes["/api/auth (Login / Register / Profile)"]
-            CaregiverRoutes["/api/caregiver-connections"]
-            TaskRoutes["/api/tasks (Schedule & Reminders)"]
-            MemoryRoutes["/api/memories (Diary & Audio/Images)"]
-            GameRoutes["/api/games (Results & Scores)"]
-            AlertRoutes["/api/alerts (Status & Triggers)"]
-            SyncRoutes["/api/sync (Push & Pull Delta Engine)"]
-            LocRoutes["/api/location (Patient GPS Tracking)"]
-        end
-    end
+Memory difficulties can make routines, personal history, and communication with loved ones harder to manage. SmritiCare aims to make these everyday supports easier to access while helping patients and caregivers coordinate around information the patient chooses to share.
 
-    subgraph DatabaseLayer["Data Persistence"]
-        PrismaAdapter["Prisma PostgreSQL Client Adapter"]
-        PostgreSQL[("Supabase PostgreSQL")]
-    end
+The intended users are:
 
-    SyncMgr -- "REST / JSON (JWT Bearer)" --> AuthMiddleware
-    AuthMiddleware --> Controllers
-    UploadMulter --> Controllers
-    Controllers --> PrismaAdapter
-    PrismaAdapter --> PostgreSQL
-```
+- **Patients**, who can keep personal memories, manage schedules, and choose whether to share information such as location or medical records.
+- **Caregivers**, who can connect through the application and use the patient information and tools permitted by the active connection and the patient's separate consent settings.
 
----
+The product emphasizes understandable interfaces, patient ownership, and explicit authorization. It is not a clinical assessment or emergency dispatch service.
 
-## 🌟 Core Features
+## Features and implementation status
 
-### 👤 Patient Experience & Assistance
-- **Cultural & Cognitive Stimulation**: 10 interactive cognitive games targeting working memory, semantic association, visual discrimination, and auditory recognition.
-- **Memory Diary ("Smriti Path")**: Multi-modal memory log supporting text notes, image attachments, and voice recordings.
-- **Daily Schedule & Medication Reminders**: Visual and audio-enabled schedule tracking tasks, doctor appointments, hydration, and medications.
-- **Voice Assistant**: Speech-recognition-powered voice assistant for hands-free navigation and memory queries.
-- **One-Touch Emergency Assistance ("Medical Help")**: Instant SOS dispatcher triggering local alarms, notifying designated caregivers, and dialing emergency contacts.
-- **Family Speed Dial**: Simplified photo-driven dialer allowing quick contact with loved ones.
-- **Cognitive Scoreboard**: Transparent, non-stressful visualization of cognitive metrics, accuracy, and engagement streaks.
-- **Accessibility Customization**: Configurable high-contrast text sizing and localized English/regional language preferences.
+The items below describe features represented in the current application and backend source. A source implementation does not, by itself, mean that production infrastructure, a physical device, or a real AWS account has been tested.
 
-### 🛡️ Caregiver Oversight & Coordination
-- **Caregiver Dashboard**: Real-time snapshot of patient activity, upcoming tasks, cognitive game scores, and battery status.
-- **Secure Code Connection**: Link patients and caregivers via secure, single-use 6-character invitation codes (`CaregiverInvite`).
-- **Remote Task Management**: Caregivers can assign, schedule, modify, or verify patient medication and daily care routines.
-- **Proactive Alerts & Health Monitoring**: Automatic alerts for missed tasks, low patient device battery, and emergency calls.
-- **GPS Location Tracking**: Real-time GPS location sharing and accuracy monitoring for patient safety.
-- **Progress Analytics**: Longitudinal cognitive charts tracking memory, attention, reaction time, and play frequency.
+| Area                           | Current implementation                                                                                                                                                                                                                                           |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Patient and caregiver accounts | Signup, login, roles, profiles, and authenticated sessions through the backend API.                                                                                                                                                                              |
+| Caregiver connections          | Patient/caregiver connection codes, connection requests, and connection removal APIs and screens.                                                                                                                                                                |
+| Memory journal                 | Text memories and image/audio media references, with patient ownership and creator/updater attribution.                                                                                                                                                          |
+| Medical documents              | PDF, JPEG, and PNG upload and metadata APIs; patient ownership; separate uploader identity; private S3 object keys; short-lived signed download URLs; soft archive.                                                                                              |
+| Medical access                 | Separate patient-controlled grants for document viewing, uploading, downloading, archiving, and appointment management. Existing caregiver connections do not automatically grant medical access.                                                                |
+| Doctor appointments            | Patient-owned appointment create, list, detail, update, and archive APIs and Android screens.                                                                                                                                                                    |
+| Tasks and reminders            | Patient schedules and caregiver-to-patient task APIs, completion state, and local notification support.                                                                                                                                                          |
+| Location sharing               | Android location collection services, patient sharing state, queued location history, and caregiver history endpoints. Collection depends on device permissions, OS background behavior, network, and patient settings.                                          |
+| Alerts and emergency contacts  | Backend alert lifecycle endpoints and emergency contact management. The app also provides contact/call assistance; the API should not be understood as a staffed emergency response service.                                                                     |
+| Cognitive engagement           | Ten game screens are present in the Android source, with game results and cognitive-score records. These scores are engagement information, not clinical diagnoses.                                                                                              |
+| Offline support                | Local SQLite persistence and a retryable synchronization queue for supported records such as memories, tasks, profiles, game results, cognitive scores, and alerts. Medical documents and private file contents are not part of that general queue.              |
+| Web experience                 | A separate React/Vite app with authentication, dashboard, memories, reminders, caregiver, location, profile, and settings pages. The typed web API client includes medical endpoints; the current page inventory does not include a dedicated Medical Help page. |
 
-### 📴 Offline-First Resilience
-- **Dual-Layer Local Database**: Embedded `react-native-nitro-sqlite` engine with an `AsyncStorage` fallback when the native SQLite driver is unavailable.
-- **Zero-Drop Offline Mutation Queue**: All games played, tasks created, and profile edits made offline are recorded in a local SQLite `sync_queue`.
-- **Automatic Reconnection Sync**: Network status listener automatically triggers bidirectional sync (`/api/sync/push` and `/api/sync/pull`) when connectivity is restored.
+The backend includes automated tests for authorization, ownership, synchronization, upload-route handling, medical access, document upload behavior, and appointment behavior. AWS and PostgreSQL behavior in unit/regression tests is mocked where appropriate; those tests are not proof of a real S3 transfer or a physical-device workflow.
 
----
+## Technology
 
-## 🧠 Cognitive Games
+| Layer                                  | Technologies found in the repository                                                                                                                                                                |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Android application                    | React Native 0.86.3, React, TypeScript, native Android/Kotlin code, React Native CLI build. Expo-related app metadata and native modules are also present; this is not an Expo Go-only application. |
+| Mobile persistence and device services | Nitro SQLite, AsyncStorage, NetInfo, Notifee, geolocation service, image picker, voice recognition, and audio support.                                                                              |
+| Web application                        | React, TypeScript, Vite, React Router, Tailwind CSS, and Lucide icons.                                                                                                                              |
+| Backend                                | Node.js, Express 5, TypeScript, Multer, and REST endpoints.                                                                                                                                         |
+| Data access                            | Prisma 7 with the PostgreSQL driver adapter.                                                                                                                                                        |
+| Database                               | Supabase-hosted PostgreSQL.                                                                                                                                                                         |
+| Authentication                         | Application-managed email/password authentication, bcrypt password hashing, and signed JWT bearer tokens.                                                                                           |
+| File storage                           | AWS S3 through the AWS SDK; application-managed media is stored as private objects and accessed through temporary signed URLs.                                                                      |
+| Deployment tooling and runbooks        | EC2-oriented backend deployment guidance, Nginx reverse-proxy templates, PM2 operator references, HTTPS/Certbot guidance, and Vercel web deployment notes.                                          |
 
-SmritiCare features 10 cognitive stimulation games tailored with familiar cultural contexts (food, festivals, traditional attire) to reduce anxiety and promote recall in geriatric and memory-care patients.
-
-| Game | Cognitive Domain | Mechanic & Gameplay | Status |
-| :--- | :--- | :--- | :--- |
-| **Guess the Food** | Semantic Memory & Cultural Recall | Identify popular traditional dishes from visual clues with hint support and multi-level difficulty. | `Available` |
-| **Traditional Dress Match** | Pattern Matching & Cultural Association | Connect regional attires and textile patterns to their cultural origins. | `Available` |
-| **Festival Memory** | Episodic Memory & Recognition | Match festive celebration elements, symbols, and artifacts. | `Available` |
-| **What Belongs Together?** | Conceptual & Category Association | Group related everyday objects and contextual pairs (e.g., lock & key, tea & cup). | `Available` |
-| **Spot the Difference** | Visual Discrimination & Attention | Find subtle visual differences between two side-by-side scenes under adaptive time limits. | `Available` |
-| **Odd One Out** | Analytical Reasoning & Categorization | Identify the anomalous object from a grid of categorical items. | `Available` |
-| **Color Sequence** | Working Memory & Sequential Processing | Memorize and reproduce expanding color and pattern flash sequences. | `Available` |
-| **Sound Games** | Auditory Discrimination & Processing | Listen to environmental sounds, birds, and instruments using `react-native-nitro-sound` and pick the matching source. | `Available` |
-| **What is Missing?** | Short-Term Visual Recall | Observe an array of items, identify which item disappears after a brief flash interval. | `Available` |
-| **Memory Match** | Visuospatial Working Memory | Classic grid-based card flip game matching matching pairs with minimal moves. | `Available` |
-
----
-
-## 🎯 Game System Architecture
-
-Every cognitive activity in SmritiCare adheres to an integrated evaluation loop:
-
-1. **Multi-Tiered Difficulty**: Adaptive difficulty levels (Easy, Medium, Hard) that adjust item counts, grid dimensions, and hint frequency.
-2. **Standardized Metrics Engine**:
-   - **Score Calculation**: Accuracy-weighted scoring combining completion time, hints utilized, and error count.
-   - **Domain Breakdown**: Outputs estimated ratings for **Memory**, **Attention**, and **Reaction Speed**.
-3. **Local & Cloud Record Persistence**:
-   - Scores are immediately recorded to the local SQLite database (`local_game_results` and `local_cognitive_scores`).
-   - If connected, results asynchronously update the backend Prisma `GameResult` and `CognitiveScore` models.
-   - If offline, results are queued and synched automatically upon network recovery.
-
----
-
-## 👥 Patient & Caregiver Workflow
+## Architecture
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor Patient as Patient (App)
-    actor Caregiver as Caregiver (App / Dashboard)
-    participant Backend as Express Backend
-    participant DB as Supabase PostgreSQL Database
+flowchart LR
+    subgraph Clients
+        Android["Android app<br/>React Native + TypeScript"]
+        Local["App-local SQLite<br/>and AsyncStorage"]
+        Browser["Web app<br/>React + Vite"]
+        Android <--> Local
+    end
 
-    Note over Caregiver,Backend: 1. Connection Establishment
-    Caregiver->>Backend: POST /api/caregiver-connections/create-code
-    Backend->>DB: Create CaregiverInvite (6-character code)
-    Backend-->>Caregiver: Return Invite Code (e.g., "SC-9482")
-    Patient->>Backend: POST /api/caregiver-connections/link-patient (Code)
-    Backend->>DB: Link CaregiverPatient relation & mark invite used
-    Backend-->>Patient: Connection Confirmed
+    subgraph Service["Express API"]
+        Proxy["HTTPS reverse proxy<br/>Nginx, when deployed"]
+        API["Node.js + Express"]
+        JWT["JWT authentication<br/>and role checks"]
+        Routes["REST routes"]
+        Controllers["Controllers"]
+        Services["Application services"]
+        Proxy --> API
+        API --> JWT --> Routes --> Controllers --> Services
+    end
 
-    Note over Patient,Caregiver: 2. Real-Time Care & Remote Monitoring
-    Caregiver->>Backend: POST /api/tasks (Assign Medication / Appointment)
-    Backend->>DB: Insert Task
-    Patient->>Backend: GET /api/tasks (or via Sync Pull)
-    Patient->>Backend: PATCH /api/tasks/:id (Mark Completed)
-    Backend->>DB: Update Task status
-    Backend->>DB: Create Alert (Task Completed / Missed)
-    Caregiver->>Backend: GET /api/alerts
-    Backend-->>Caregiver: Display Active Alert
+    subgraph Data["Backend data and media"]
+        Prisma["Prisma 7"]
+        Postgres[("Supabase<br/>PostgreSQL")]
+        S3[("Private AWS S3")]
+        Prisma --> Postgres
+        Services --> Prisma
+        Services --> S3
+    end
 
-    Note over Patient,Caregiver: 3. Cognitive Progress & Safety
-    Patient->>Backend: POST /api/games/result (Score, Duration, Domain Ratings)
-    Patient->>Backend: POST /api/location (GPS Latitude, Longitude, Accuracy)
-    Caregiver->>Backend: GET /api/caregiver-connections/patients/:id/progress
-    Backend-->>Caregiver: Return Progress Trends & Live Location
+    Android -->|"HTTPS / JSON / multipart"| Proxy
+    Browser -->|"HTTPS / JSON / multipart"| Proxy
+    Services -->|"short-lived signed reads"| S3
 ```
 
----
+The Android and web clients call the Express API. Authentication middleware verifies bearer tokens before protected routes reach controllers. Controllers delegate validation and business rules to services; Prisma reads and writes PostgreSQL. The backend stores stable S3 object keys in database records and issues short-lived URLs after authorization. Mobile synchronization uses local storage and the /api/sync endpoints for supported data types.
 
-## 📴 Offline-First & Sync Engine
+The deployment runbook describes an EC2-hosted API behind Nginx TLS termination. PM2 is an operational process-manager reference; this repository does not include a PM2 process definition. A deployment diagram describes the intended/documented topology, not live monitoring evidence.
 
-SmritiCare guarantees that core patient interactions never fail due to network drops:
-
-- **Local Storage (`src/database/sqlite.ts`)**:
-  - Automatically initializes SQLite tables on native platforms: `local_user_profile`, `local_tasks`, `local_memories`, `local_game_results`, `local_cognitive_scores`, `local_alerts`, `sync_queue`.
-  - Transparent fallback to `@react-native-async-storage/async-storage` when SQLite binary drivers are unavailable in specific web/test targets.
-- **Sync Queue Strategy (`src/database/repositories/syncQueueRepository.ts`)**:
-  - Offline operations produce atomic queue entries: `{ endpoint, method, payload, timestamp, status }`.
-- **Sync Protocol (`src/services/syncManager.ts`)**:
-  - **Push**: Flushes pending queue actions to `POST /api/sync/push`.
-  - **Pull**: Fetches updated tasks, alerts, and caregiver profile changes via `GET /api/sync/pull?lastSyncTimestamp=...`.
-  - **Network State Listener**: Driven by `@react-native-community/netinfo` to initiate synchronization automatically upon reconnection.
-
----
-
-## 📡 Backend API Reference
-
-The Express backend exposes RESTful endpoints secured by JSON Web Tokens (`Authorization: Bearer <token>`):
-
-### Authentication & Profiles (`/api/auth`)
-- `POST /api/auth/signup` — Register a new Patient or Caregiver.
-- `POST /api/auth/login` — Authenticate and receive JWT access token.
-- `GET /api/auth/me` — Retrieve authenticated user profile and settings.
-- `PUT /api/auth/profile` — Update medical notes, language, emergency details, and text size.
-- `POST /api/auth/profile-image` — Upload profile avatar via Multer.
-
-### Caregiver Connections (`/api/caregiver-connections`)
-- `POST /api/caregiver-connections/create-code` — Generate 6-character connection code.
-- `POST /api/caregiver-connections/link-patient` — Link patient account using connection code.
-- `GET /api/caregiver-connections/my-patients` — List all connected patients.
-- `GET /api/caregiver-connections/patients/:patientId/progress` — Fetch cognitive history & stats for a specific patient.
-
-### Tasks & Reminders (`/api/tasks`)
-- `GET /api/tasks` — List scheduled tasks and medication reminders.
-- `POST /api/tasks` — Create task (Patient or Caregiver).
-- `PATCH /api/tasks/:id` — Update completion status or schedule.
-- `DELETE /api/tasks/:id` — Remove scheduled task.
-
-### Memories & Multimedia (`/api/memories`)
-- `GET /api/memories` — Retrieve memory diary entries.
-- `POST /api/memories` — Create memory entry.
-- `POST /api/memories/upload` — Upload attached audio recordings or photos.
-- `DELETE /api/memories/:id` — Delete memory entry.
-
-### Games & Cognitive Scores (`/api/games`)
-- `POST /api/games/result` — Record raw game session outcome.
-- `POST /api/games/cognitive-score` — Record consolidated cognitive score and domain metrics.
-- `GET /api/games/patient/:patientId/summary` — Retrieve aggregated performance summary.
-
-### Alerts & Emergency (`/api/alerts`, `/api/emergency-contacts`, `/api/location`)
-- `GET /api/alerts` — Fetch caregiver notifications (Missed medication, SOS triggers, low battery).
-- `PATCH /api/alerts/:id/status` — Acknowledge or resolve alert (`ACTIVE`, `ACKNOWLEDGED`, `RESOLVED`).
-- `GET|POST|DELETE /api/emergency-contacts` — Manage trusted emergency phone contacts.
-- `POST /api/location` & `GET /api/location/:patientId` — Publish and query patient GPS coordinates.
-
-### Synchronization (`/api/sync`)
-- `POST /api/sync/push` — Ingest offline-generated mutation batches.
-- `GET /api/sync/pull` — Delta sync retrieving server-side changes since timestamp.
-
----
-
-## 🛠️ Technology Stack
-
-| Layer | Technology | Description |
-| :--- | :--- | :--- |
-| **Mobile Client** | [React Native CLI](https://reactnative.dev/) (React Native 0.86.3, React 19) | Native Android application |
-| **Language** | [TypeScript](https://www.typescriptlang.org/) | Type-safe architecture across frontend and backend |
-| **Local Storage** | `react-native-nitro-sqlite` & `@react-native-async-storage` | Embedded client-side SQL database with AsyncStorage fallback |
-| **Device Hardware** | `react-native-nitro-sound`, `react-native-geolocation-service`, `@react-native-voice/voice`, `@notifee/react-native` | Native audio playback, GPS telemetry, speech recognition, and local notifications |
-| **Backend Framework**| [Express 5](https://expressjs.com/) on [Node.js](https://nodejs.org/) | REST API server with JWT authentication and middleware routing |
-| **Database & ORM** | [Prisma 7](https://www.prisma.io/) with `@prisma/adapter-pg` | Type-safe ORM connecting to Supabase PostgreSQL |
-| **Cloud Hosting** | AWS EC2, Supabase PostgreSQL, and private S3 | API hosting and private media storage; configure HTTPS before production use |
-
----
-
-## 📂 Project Directory Structure
+## Repository layout
 
 ```text
 SmritiCare/
-├── App.tsx                     # Root application coordinator & screen routing
-├── app.json                    # Legacy Expo/EAS metadata; the app currently uses React Native CLI
-├── package.json                # Mobile application dependencies
-├── tsconfig.json               # TypeScript configuration
-├── assets/                     # Application icons, splash screens, and media
-│
-├── src/                        # Frontend source code
-│   ├── components/             # Reusable UI components & headers
-│   ├── constants/              # Application constants & theme tokens
-│   ├── database/               # Local persistence layer
-│   │   ├── sqlite.ts           # SQLite database initialization & migrations
-│   │   ├── schema.ts           # Local SQL schema definitions
-│   │   └── repositories/       # Data access objects (tasks, games, profile, sync)
-│   ├── screens/                # User interface screens
-│   │   ├── auth/               # Login, Signup, Role Selection screens
-│   │   ├── caregiver/          # Dashboard, Alerts, Progress, Reminders screens
-│   │   ├── games/              # 10 Cognitive stimulation game screens
-│   │   ├── home/               # Home, Voice Assistant, Family Speed Dial screens
-│   │   ├── medical/            # Medical Help & SOS trigger screens
-│   │   ├── memories/           # Memory Diary screens
-│   │   ├── patients/           # Patient dashboard screens
-│   │   ├── profile/            # User profile & accessibility settings screens
-│   │   └── reminders/          # Schedule & task list screens
-│   ├── services/               # API clients, network monitor, sync manager, notifications
-│   ├── theme/                  # Color palettes, typography, and spacing
-│   └── utils/                  # Helper formatting and calculation utilities
-│
-└── backend/                    # Backend server source code
-    ├── package.json            # Backend Node.js dependencies
-    ├── prisma/
-    │   └── schema.prisma       # Prisma data models & relation definitions
-    ├── src/
-    │   ├── app.ts              # Express application setup & middleware
-    │   ├── server.ts           # Server entry point & listener
-    │   ├── config/             # Database connection & environment configuration
-    │   ├── controllers/        # Request handlers (Auth, Tasks, Games, Caregiver, etc.)
-    │   ├── middleware/         # Auth verification & error handling
-    │   ├── routes/             # REST route definitions
-    │   └── services/           # Backend business logic & sync processors
-    └── uploads/                # Uploaded memory photos and profile avatars
+├── App.tsx                         # Android app initialization and screen routing
+├── android/                        # React Native Android project
+├── assets/                         # App logo, icons, splash and platform artwork
+├── src/
+│   ├── components/                 # Shared mobile UI components
+│   ├── constants/                  # API and app constants
+│   ├── database/                   # SQLite schema, initialization and repositories
+│   ├── hooks/                      # Mobile hooks
+│   ├── models/                     # Mobile data types
+│   ├── screens/                    # Patient, caregiver, games and medical screens
+│   ├── services/                   # API, authentication, location and sync services
+│   ├── theme/                      # Mobile theme
+│   └── utils/                      # Shared mobile helpers
+├── backend/
+│   ├── prisma/                     # Prisma schema and PostgreSQL migrations
+│   ├── src/
+│   │   ├── config/                 # Database setup
+│   │   ├── controllers/            # HTTP request handlers
+│   │   ├── middleware/             # Authentication and request handling
+│   │   ├── routes/                 # Express route definitions
+│   │   ├── services/               # Business logic and storage
+│   │   └── server.ts               # Backend entry point
+│   ├── tests/                      # Backend regression tests
+│   └── deploy/                     # Nginx templates and deployment runbook
+├── web/
+│   ├── public/                     # Web public assets
+│   └── src/
+│       ├── api/                    # Typed web API client
+│       ├── auth/                   # Web authentication state
+│       ├── components/             # Shared web components
+│       └── pages/                  # Web application pages
+├── docs/                           # Project documentation
+├── app.json                        # Mobile app metadata and native module configuration
+├── package.json                    # Mobile scripts and dependencies
+└── LICENSE                         # Repository license file
 ```
 
----
+## Database model
 
-## 🚀 Getting Started
+The Prisma schema is at **[backend/prisma/schema.prisma](backend/prisma/schema.prisma)**. It uses a shared User model with a UserRole and relationships to patient-owned data.
+
+| Model group               | Models                                                                                         | Purpose                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Accounts and care network | User, CaregiverConnectionRequest, CaregiverPatient, CaregiverInvite                            | Patient/caregiver identities, requests, active connections, and invites.                       |
+| Patient support           | Memory, Task, EmergencyContact, PatientLocation, PatientLocationHistory, Alert                 | Patient memories, schedules, trusted contacts, current/history location, and caregiver alerts. |
+| Caregiver records         | CaregiverObservation, CaregiverObservationAuditEntry, CaregiverAssessment, CognitiveAuditEntry | Caregiver observations and assessments with related history/audit records.                     |
+| Cognitive engagement      | Game, GameResult, CognitiveScore                                                               | Game catalog, results, and patient score dimensions.                                           |
+| Media lifecycle           | MemoryMediaDeletion                                                                            | Durable records used by the memory-media deletion/retry flow.                                  |
+| Medical help              | MedicalDocument, MedicalAccessGrant, DoctorAppointment                                         | Patient-owned document metadata, granular caregiver grants, and patient-owned appointments.    |
+
+Foreign keys, indexes, uniqueness constraints, defaults, and delete behavior are defined in the schema and PostgreSQL migrations. Medical records reference the patient as owner; MedicalDocument.uploaderId separately records the authenticated uploader. A MedicalAccessGrant is unique per patient-caregiver pair, defaults permissions to denied, and includes a revocation timestamp. Medical document and appointment rows support soft deletion/archive fields.
+
+The migration directory is **[backend/prisma/migrations-postgresql](backend/prisma/migrations-postgresql)**. Existing installations can have migration-history or schema differences; compare the target database and its migration ledger before applying migrations. Do not use a database reset as a setup shortcut.
+
+## Authentication and security
+
+- Signup and login are handled by the Express application. Passwords are hashed with bcrypt; successful authentication returns an application JWT.
+- Protected routes use bearer-token authentication middleware. Patient/caregiver identity is derived from the verified token, while ownership and connection checks are enforced by backend services.
+- Medical API authorization distinguishes document viewing, upload, download, archive, and appointment management. A caregiver connection by itself does not grant medical access.
+- Medical S3 objects are private. The API authorizes requests before generating signed URLs; the URL is temporary and should be treated as sensitive while valid.
+- The backend uses DATABASE_URL at runtime. Prisma CLI configuration selects DIRECT_URL first and falls back to DATABASE_URL.
+- The checked-in security migration revokes table privileges from Supabase Data API roles, enables row-level security on selected sensitive tables, and defines deny policies. The Express API uses its server-side database connection and performs application authorization; the database owner role is trusted and RLS is not forced. Verify the effective role, grants, and policies in each environment.
+- Local secrets belong in ignored environment files or the deployment secret store. Never commit database URLs, JWT secrets, AWS credentials, signed URLs, patient records, or uploaded documents.
+- Mobile authentication tokens are stored using AsyncStorage in the current implementation. Moving credentials to platform-secure storage is a reasonable hardening improvement; do not assume AsyncStorage provides hardware-backed secret storage.
+
+## Medical document workflow
+
+The document API uses an authenticated multipart request and a private storage flow:
+
+**Android or web client → HTTPS proxy (when deployed) → Express authentication → Multer validation → medical document controller/service → private S3 → Prisma → PostgreSQL.**
+
+- The upload route is POST /api/medical/documents/upload; its multipart file field is file.
+- The route currently accepts PDF, JPEG, and PNG, with a maximum request file size of 20 MiB.
+- Document metadata includes title, type, optional doctor/hospital/date/notes, MIME type, file size, patient owner, uploader, timestamps, and a stable storage key.
+- Caregivers must have an active connection and the appropriate active medical grant for the requested operation.
+- Download URLs are created only after backend authorization and are short-lived (the storage service currently configures a 120-second lifetime).
+- Archive/delete through the document API is a soft-delete operation. It does not delete the S3 object as part of ordinary archiving.
+- The source includes cleanup logic for newly uploaded objects when a database write is confirmed to have failed. Unit tests mock storage; a real bucket upload/retrieval must be tested with approved isolated credentials.
+
+A route-dispatch issue that once prevented successful Multer requests from reaching the upload controller is covered by a backend regression test. It is considered a code regression check, not proof of production upload operation.
+
+## API reference
+
+All paths below are mounted by the current Express app. Unless marked public, endpoints use bearer-token authentication. Request validation and role/ownership checks are applied by the backend; do not infer access from the route name alone.
+
+| Method                        | Endpoint                                                                                                           | Description                                                                       | Authentication               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ---------------------------- |
+| GET                           | /api/health                                                                                                        | Process health response.                                                          | Public                       |
+| GET                           | /api/health/ready                                                                                                  | Readiness check including PostgreSQL query.                                       | Public                       |
+| POST                          | /api/auth/signup                                                                                                   | Create an account.                                                                | Public                       |
+| POST                          | /api/auth/login                                                                                                    | Authenticate and return session data.                                             | Public                       |
+| GET, PUT                      | /api/auth/me                                                                                                       | Read or update the authenticated profile.                                         | JWT                          |
+| POST                          | /api/auth/profile-image                                                                                            | Upload a profile image (multipart field image).                                   | JWT                          |
+| GET                           | /api/caregiver-connections/patient-code, /api/caregiver-connections/patients, /api/caregiver-connections/caregiver | Read the authenticated user's patient code or connection summary.                 | JWT                          |
+| POST                          | /api/caregiver-connections/connect-patient, /api/caregiver-connections/invite, /api/caregiver-connections/connect  | Create or accept a patient/caregiver connection using the supported code flow.    | JWT                          |
+| DELETE                        | /api/caregiver-connections/:id                                                                                     | Remove a connection.                                                              | JWT                          |
+| GET, POST                     | /api/caregiver-ecosystem/connection-requests                                                                       | List or send connection requests.                                                 | JWT                          |
+| POST                          | /api/caregiver-ecosystem/connection-requests/:id/:action                                                           | Apply a supported request action.                                                 | JWT                          |
+| GET, POST, PUT, DELETE        | /api/caregiver-ecosystem/patients/:patientId/observations[/:id]                                                    | Create, view, update, remove caregiver observations.                              | JWT                          |
+| GET                           | /api/caregiver-ecosystem/patients/:patientId/observations/:id/audit                                                | Read observation audit history.                                                   | JWT                          |
+| GET, POST                     | /api/caregiver-ecosystem/patients/:patientId/assessments                                                           | List or create caregiver assessments.                                             | JWT                          |
+| PUT                           | /api/caregiver-ecosystem/patients/:patientId/assessments/:id                                                       | Update a caregiver assessment.                                                    | JWT                          |
+| GET                           | /api/caregiver-ecosystem/patients/:patientId/assessment-audit                                                      | Read assessment audit history.                                                    | JWT                          |
+| POST                          | /api/caregiver-ecosystem/location-history                                                                          | Submit a location history record.                                                 | JWT                          |
+| GET                           | /api/caregiver-ecosystem/patients/:patientId/location-history                                                      | Read authorized location history.                                                 | JWT                          |
+| GET                           | /api/medical/access                                                                                                | List connected caregivers and their medical grants for the authenticated patient. | JWT; patient authorization   |
+| POST, PUT, DELETE             | /api/medical/access/:caregiverId                                                                                   | Grant, update, or revoke a caregiver's medical permissions.                       | JWT; patient authorization   |
+| GET                           | /api/medical/patients/:patientId/access                                                                            | Read caregiver access for a patient.                                              | JWT; backend authorization   |
+| POST                          | /api/medical/documents/upload                                                                                      | Upload a PDF/JPEG/PNG document (multipart field file).                            | JWT; owner or upload grant   |
+| GET                           | /api/medical/documents                                                                                             | List authorized patient documents.                                                | JWT; owner or view grant     |
+| GET                           | /api/medical/documents/:id                                                                                         | Read authorized document metadata.                                                | JWT; owner or view grant     |
+| GET                           | /api/medical/documents/:id/download                                                                                | Generate an authorized temporary download URL.                                    | JWT; owner or download grant |
+| PUT, DELETE                   | /api/medical/documents/:id                                                                                         | Update metadata or archive a document.                                            | JWT; backend permission      |
+| GET, POST                     | /api/medical/appointments                                                                                          | List or create patient appointments.                                              | JWT; owner or manage grant   |
+| GET, PUT, DELETE              | /api/medical/appointments/:id                                                                                      | Retrieve, update, or archive a patient appointment.                               | JWT; owner or manage grant   |
+| GET, POST, PUT, PATCH, DELETE | /api/tasks, /api/tasks/:id, /api/tasks/:id/complete, /api/tasks/patient/:patientId[/:taskId...]                    | Patient and caregiver task operations.                                            | JWT                          |
+| GET, POST, PUT, DELETE        | /api/emergency-contacts, /api/emergency-contacts/:id                                                               | Manage emergency contacts.                                                        | JWT                          |
+| GET, POST, PUT, DELETE        | /api/memories, /api/memories/:id, /api/memories/patient/:patientId[/:id]                                           | Read and manage memories under backend ownership rules.                           | JWT                          |
+| POST                          | /api/memories/upload, /api/memories/upload/patient/:patientId                                                      | Upload memory media (multipart field file).                                       | JWT                          |
+| PUT, DELETE                   | /api/location                                                                                                      | Update or remove the authenticated user's current location.                       | JWT                          |
+| GET                           | /api/location/patient/:patientId                                                                                   | Read a patient location subject to backend authorization.                         | JWT                          |
+| POST, GET                     | /api/games/result, /api/games/results, /api/games/cognitive-score, /api/games/cognitive-scores                     | Submit and read game results and cognitive scores.                                | JWT                          |
+| GET                           | /api/games/patient/:patientId/results, /api/games/patient/:patientId/cognitive-scores                              | Read authorized patient game results and scores.                                  | JWT                          |
+| POST, GET                     | /api/sync/push, /api/sync/pull                                                                                     | Push supported queued changes and pull server changes.                            | JWT                          |
+| GET, POST                     | /api/alerts                                                                                                        | List or create alerts.                                                            | JWT                          |
+| POST                          | /api/alerts/:id/acknowledge, /api/alerts/:id/resolve                                                               | Acknowledge or resolve an alert.                                                  | JWT                          |
+
+Bracketed segments in the table (for example, [/:id]) abbreviate separate route variants; they are not literal URL characters.
+
+### Example: authenticated medical upload
+
+The following local-development example shows the multipart field and endpoint. Replace the placeholder with a test JWT and a local sample file; never put a real token in documentation or shell history.
+
+    curl -X POST http://localhost:5000/api/medical/documents/upload \
+      -H "Authorization: Bearer <TEST_JWT>" \
+      -F "file=@./sample-prescription.pdf;type=application/pdf" \
+      -F "title=Prescription" \
+      -F "documentType=PRESCRIPTION"
+
+The API returns document metadata, not a permanent public S3 URL. Use the authorized download endpoint to request a temporary URL.
+
+## Local development
 
 ### Prerequisites
-- **Node.js** (v22.11.0 or newer; see `package.json`)
-- **npm**
-- **Android Studio**, Android SDK, and an Android emulator or USB-debug-enabled device
-- **Supabase** project with a PostgreSQL database.
 
----
+- Node.js **22.12 or later** (satisfies the root mobile and web package engine requirements).
+- npm.
+- Android Studio, Android SDK, and an emulator or USB-connected Android device for mobile development.
+- A PostgreSQL database for local backend work. Prefer an isolated development or staging database, not production.
+- AWS credentials with narrowly scoped access to a non-production private bucket only when exercising S3 code against AWS. Mocked tests do not need AWS access.
 
-### 1. Backend Setup
+### Clone the repository
 
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
+    git clone https://github.com/kashifJAhmad/SmritiCare.git
+    cd SmritiCare
 
-2. Install dependencies:
-   ```bash
-   npm ci
-   ```
+### Configure the backend
 
-3. Configure Environment Variables:
-   Create a `.env` file in the `backend/` root:
-   ```env
-   PORT=5000
-   JWT_SECRET=your_jwt_secret_key_here
-   DATABASE_URL=postgresql://postgres.<project-ref>:<database-password>@<session-pooler-host>:5432/postgres
-   DIRECT_URL=postgresql://postgres.<project-ref>:<database-password>@<session-pooler-host>:5432/postgres
-   ```
+    cd backend
+    npm ci
+    cp .env.example .env
 
-4. Link Prisma to the schema already created in the Supabase project and generate the client:
-   ```bash
-   npx prisma migrate resolve --applied 20261202000100_initial_schema
-   npx prisma migrate deploy
-   npx prisma generate
-   ```
-   The first command is a one-time baseline step because the initial schema was applied through Supabase. Copy both connection strings from your Supabase project's **Connect** panel. `DATABASE_URL` is used by the backend; `DIRECT_URL` is used by Prisma CLI migrations and may use the same session-pooler URL.
+Populate the local file with values appropriate to your isolated environment. At minimum, the backend example documents PORT, HOST, JWT_SECRET, CORS_ORIGINS, DATABASE_URL, DIRECT_URL, AWS_REGION, and S3_BUCKET_NAME. Do not reuse production secrets for local work.
 
-5. Start the backend development server:
-   ```bash
-   npm run dev
-   ```
-   The backend server will run at `http://localhost:5000` (Healthcheck: `http://localhost:5000/api/health`).
+Generate the Prisma client and validate the schema:
 
----
+    npx prisma validate --config prisma.config.ts
+    npx prisma generate --config prisma.config.ts
 
-### 2. Android App Setup
+Start the backend:
 
-1. From the project root, install mobile dependencies:
-   ```bash
-   npm ci
-   ```
+    npm run dev
 
-2. Start the Metro development server:
-   ```bash
-   npm start
-   ```
+The development server defaults to port 5000. Health routes are available at /api/health and /api/health/ready; the readiness route checks database connectivity.
 
-3. In a second terminal, launch on an Android emulator or connected device:
-   ```bash
-   npm run android
-   ```
+PostgreSQL migrations are under prisma/migrations-postgresql. Apply migrations only to a deliberately selected isolated development database after reviewing the SQL and migration history. Production migration history has previously required reconciliation; do not treat a copied schema or a missing ledger row as proof that a migration is safe to replay.
 
-The development API URL is `http://10.0.2.2:5000` for the Android emulator. A physical Android device needs the computer's LAN IP in `src/constants/api.ts`. This repository currently has no Expo Go or web target. iOS requires a macOS build environment and an iOS native project.
+### Run the Android application
 
----
+From the repository root, in a second terminal:
 
-## 🚦 Feature Status & Roadmap
+    npm ci
+    npm start
 
-| Feature Area | Status | Notes |
-| :--- | :--- | :--- |
-| **Patient Authentication & JWT Sessions** | ✅ `Completed` | Secure signup/login with local session retention |
-| **10 Cognitive Games** | ✅ `Completed` | All 10 games fully playable with scoring & offline saving |
-| **Caregiver Code Pairing** | ✅ `Completed` | Secure 6-character connection code exchange |
-| **Caregiver Alerts & Task Delegation** | ✅ `Completed` | Remote task creation, status updates, and alert triggers |
-| **Offline SQLite Persistence & Sync Queue** | ✅ `Completed` | Queueing offline mutations with automatic delta push/pull |
-| **Voice Assistant Navigation** | ✅ `Completed` | Voice command parsing via `@react-native-voice/voice` |
-| **Emergency Help & Speed Dial** | ✅ `Completed` | SOS dispatcher and family contact dialer |
-| **GPS Location Telemetry** | ✅ `Completed` | Patient coordinate publishing and caregiver map tracking |
-| **Geofencing Safe Zones** | ⏳ `In Development` | Configurable geofencing perimeter alerts for caregivers |
-| **AI Memory Storybook Generation** | 📅 `Planned` | Automated memory recap stories using generative AI |
-| **Wearable Heart Rate & Sleep Integration** | 📅 `Planned` | Integration with Google Health Connect & Apple HealthKit |
+Then launch the Android app:
 
----
+    npm run android
 
-## 📄 License
+For the Android emulator, development API configuration uses http://10.0.2.2:5000; other development platforms use the local API address defined in src/constants/api.ts. A physical device needs a network path to the development backend. The production build uses the HTTPS API origin configured in that same source file.
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+### Run the web application
+
+    cd web
+    npm ci
+    cp .env.example .env.local
+
+Set VITE_API_BASE_URL to the API origin for the environment. Start Vite:
+
+    npm run dev
+
+The web package also provides npm run typecheck, npm run build, and npm run preview.
+
+### Useful quality checks
+
+Run each command from the indicated directory:
+
+    # Repository root: mobile static checks and Jest
+    npx tsc --noEmit
+    npm test
+    npm run lint
+
+    # backend/
+    npm run build
+    npm test
+
+    # web/
+    npm run typecheck
+    npm run build
+
+The backend npm test script builds the backend and runs the registered regression suite. The web package currently has typecheck and build scripts but no dedicated test script.
+
+## Configuration
+
+Environment files contain secrets and must remain local or be stored in an approved secret manager. The repository ignores local .env files and includes examples with names only for configuration guidance.
+
+| Variable                                                   | Used by                  | Purpose                                                                                             |
+| ---------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------- |
+| DATABASE_URL                                               | Backend runtime          | PostgreSQL connection used by the Express/Prisma client.                                            |
+| DIRECT_URL                                                 | Prisma CLI configuration | Preferred connection for Prisma CLI database operations; falls back to DATABASE_URL when absent.    |
+| JWT_SECRET                                                 | Backend                  | Signs and verifies application JWTs.                                                                |
+| PORT, HOST                                                 | Backend                  | HTTP listener configuration; defaults are defined by the server.                                    |
+| CORS_ORIGINS                                               | Backend                  | Comma-separated browser-origin allowlist.                                                           |
+| AWS_REGION, S3_BUCKET_NAME                                 | Backend                  | Region and private S3 bucket configuration; AWS SDK credentials come from the SDK credential chain. |
+| VITE_API_BASE_URL                                          | Web build/runtime        | Public API origin used by the browser client. Never put secrets in a VITE\_ variable.               |
+| NODE_ENV, BACKEND_PUBLIC_URL, STAGING_SUPABASE_PROJECT_REF | Staging scripts          | Staging environment selection and public URL configuration where applicable.                        |
+
+Mobile API origin selection is currently defined in src/constants/api.ts rather than an environment-variable example. Keep development, staging, and production API targets distinct.
+
+## Deployment
+
+The repository documents this deployment shape:
+
+- **Web:** Vite build output suitable for Vercel hosting. Configure the web project's root directory as web, build command as npm run build, and output directory as dist.
+- **Backend:** Node.js/Express service built from backend/, with Supabase PostgreSQL and private S3 configuration.
+- **API edge:** Nginx reverse proxy with HTTPS certificates managed through Certbot, as described in **[backend/deploy/README.md](backend/deploy/README.md)**.
+- **Compute/process:** The deployment runbook discusses EC2 and PM2 operations, but does not include a checked-in PM2 process definition. Confirm the actual instance, process manager, environment, and rollback target before changing a running service.
+- **Database:** Prisma migrations live in the repository and must be reviewed and applied through the approved environment-specific process. Do not point local commands at production casually.
+- **Mobile:** Android builds use the checked-in native Android project. Preserve application ID, signing configuration, user data, and existing release artifacts when preparing an update.
+
+Deployment notes are operational guidance, not evidence that a particular production release, S3 upload, or end-to-end workflow has been verified. Use staging synthetic data for integration tests and keep production data out of test runs.
+
+## Testing
+
+The repository has automated tests in backend/tests and focused mobile Jest tests alongside services and medical screens. They cover, among other areas:
+
+- JWT/auth response handling and mobile session storage.
+- Sync ownership and queue behavior.
+- Caregiver connections, observations, assessments, and permissions.
+- Medical access grants, document ownership/upload validation, and appointments.
+- Upload-route dispatch and Multer error handling.
+- Private storage service behavior using mocked AWS SDK calls.
+- Memory media deletion and profile-image upload recovery.
+
+These suites provide local regression evidence. Mocked S3 tests do not perform a real AWS upload, and unit tests do not establish production database, physical-device, or caregiver-to-patient end-to-end verification. Check the staging and device reports before relying on those environments.
+
+## Screenshots and assets
+
+The repository contains application branding and launcher assets, including the logo above, icons, and splash artwork. It does not currently provide a curated set of product screenshots, so this README does not present concept images as live application screens.
+
+## Roadmap
+
+The following are reasonable future improvements, not claims about existing functionality:
+
+- Add staging end-to-end tests for patient and caregiver workflows, including actual private-object upload and retrieval.
+- Continue improving secure token storage and session lifecycle controls on mobile and web.
+- Expand sync conflict resolution and coverage for currently online-only medical workflows.
+- Improve operational visibility for background location uploads, retries, and permission changes.
+- Add a documented, repeatable deployment and rollback pipeline with environment-specific approvals.
+- Consider optional AI or health-platform integrations only after product, consent, privacy, and regulatory review.
+
+## Contributing
+
+Contributions are welcome through the repository workflow:
+
+1. Fork the repository and create a focused branch from main.
+2. Keep changes scoped and preserve unrelated user work.
+3. Do not include credentials, real patient information, private documents, or production data.
+4. Add or update tests for behavior changes.
+5. Run the relevant TypeScript checks, builds, and test suites listed above.
+6. Open a pull request describing the change, test evidence, and any environment limitations.
+
+For database work, include an additive migration where possible, review generated SQL, and test against an isolated database. Never reset or migrate production as part of an unreviewed contribution.
+
+## License
+
+The repository includes a **[LICENSE](LICENSE)** file containing the MIT License terms. Its copyright notice currently names Expo; maintainers should confirm attribution and project licensing ownership before redistributing the project.
+
+## Project information
+
+- **Project:** SmritiCare
+- **Repository:** [github.com/kashifJAhmad/SmritiCare](https://github.com/kashifJAhmad/SmritiCare)
+- **Owner profile:** [github.com/kashifJAhmad](https://github.com/kashifJAhmad)
+- **Production API origin:** configured in the mobile source and environment-specific web settings; do not infer service availability from the repository alone.
+
+SmritiCare is intended to support patient autonomy and caregiver coordination. Keep that purpose—and the sensitivity of the data—in mind when developing or operating the system.
