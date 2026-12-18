@@ -65,13 +65,14 @@ At the time this plan was first written, no cleanup action had been performed. T
 | Android `:app:compileDebugKotlin` | PASS — BUILD SUCCESSFUL; no APK task was run |
 | `git diff --check` | PASS — no whitespace errors |
 | Remote `origin/main` before cleanup commit | PASS — read-only lookup confirmed remote matched starting HEAD |
-| New cleanup commit / push | Pending final step |
+| Cleanup commit | PASS — `9d157c6781944b4943bb1edfc5f3924606659046` (`chore: organize release artifacts and clean repository`) |
+| Push and remote verification | PASS — `origin/main` resolves to the pushed cleanup commit |
 
 ## Git history and remaining security issue
 
 The current Git index contains no real `.env`, APK or AAB. A redacted historical-path/content scan did find previously committed `backend/.env` revisions with credential-shaped database URLs and a non-placeholder JWT secret. Secret values were not printed or copied. No history rewrite was performed. Treat those historical credentials as exposed and rotate them through the respective providers in a separate authorized security operation; do not assume removing the file from the current tree revokes them. This cleanup does not modify production credentials or infrastructure.
 
-The historical secret exposure should be handled through a separately planned credential-rotation/history-remediation process. No force-push or history rewrite was attempted. The current cleanup diff has been reviewed to exclude credentials and APK binaries; publication status is recorded after the final Git operation below.
+The historical secret exposure should be handled through a separately planned credential-rotation/history-remediation process. No force-push or history rewrite was attempted. The cleanup commit contains no APK, AAB, live `.env`, or credential-shaped value. The normal fast-forward push succeeded, and a read-only lookup confirmed `origin/main` at `9d157c6781944b4943bb1edfc5f3924606659046`.
 
 ## Remaining recommendations
 
