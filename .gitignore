@@ -36,6 +36,7 @@ yarn-error.*
 !.env.example
 !**/.env.example
 .env*.local
+backend/env
 
 # typescript
 *.tsbuildinfo
@@ -66,3 +67,6 @@ ios/*.xcworkspace/xcuserdata/
 
 # APKs are release artifacts and must not be committed
 *.apk
+*.aab
+/release-artifacts/*.apk
+/release-artifacts/*.aab

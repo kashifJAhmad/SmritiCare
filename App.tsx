@@ -40,6 +40,8 @@ import MemoryMatchScreen from "./src/screens/games/MemoryMatchScreen";
 // ============================================================
 
 import MedicalHelpScreen from "./src/screens/medical/MedicalHelpScreen";
+import MedicalAccessScreen from "./src/screens/medical/MedicalAccessScreen";
+import DoctorAppointmentsScreen from "./src/screens/medical/DoctorAppointmentsScreen";
 import CognitiveScoreScreen from "./src/screens/home/CognitiveScoreScreen";
 import CallFamilyScreen from "./src/screens/home/CallFamilyScreen";
 import VoiceAssistantScreen from "./src/screens/home/VoiceAssistantScreen";
@@ -62,6 +64,7 @@ import CaregiverAlertsScreen from "./src/screens/caregiver/CaregiverAlertsScreen
 import CaregiverRemindersScreen from "./src/screens/caregiver/CaregiverRemindersScreen";
 import CognitiveProgressScreen from "./src/screens/caregiver/CognitiveProgressScreen";
 import CaregiverNotesScreen from "./src/screens/caregiver/CaregiverNotesScreen";
+import CaregiverMedicalHelpScreen from "./src/screens/medical/CaregiverMedicalHelpScreen";
 
 // ============================================================
 // SERVICES
@@ -155,6 +158,8 @@ type Screen =
   // ----------------------------------------------------------
 
   | "medical-help"
+  | "medical-access"
+  | "medical-appointments"
   | "call-family"
   | "cognitive-score"
   | "voice-assistant"
@@ -178,6 +183,7 @@ type Screen =
   | "caregiver-cognitive-progress"
   | "caregiver-notes"
   | "caregiver-memory"
+  | "caregiver-medical-help"
 
   // ----------------------------------------------------------
   // Game screens
@@ -697,6 +703,7 @@ function AppContent() {
           setScreen("caregiver-notes");
         }}
         onPatientMemories={() => setScreen("caregiver-memory")}
+        onMedicalHelp={() => setScreen("caregiver-medical-help")}
         onLogout={handleLogout}
       />
     );
@@ -714,6 +721,10 @@ function AppContent() {
         onProfile={() => setScreen("caregiver-profile")}
       />
     );
+  }
+
+  if (screen === "caregiver-medical-help") {
+    return <CaregiverMedicalHelpScreen onBack={() => setScreen("caregiver-dashboard")} />;
   }
 
   // ============================================================
@@ -939,8 +950,18 @@ function AppContent() {
         onBack={() => {
           setScreen("home");
         }}
+        onAppointments={() => setScreen("medical-appointments")}
+        onMedicalAccess={() => setScreen("medical-access")}
       />
     );
+  }
+
+  if (screen === "medical-access") {
+    return <MedicalAccessScreen onBack={() => setScreen("medical-help")} />;
+  }
+
+  if (screen === "medical-appointments") {
+    return <DoctorAppointmentsScreen onBack={() => setScreen("medical-help")} />;
   }
 
   // ============================================================
@@ -1217,6 +1238,7 @@ function AppContent() {
   if (screen === "memory") {
     return (
       <MemoryScreen
+        userId={patient?.id}
         onBack={() => {
           setScreen("home");
         }}

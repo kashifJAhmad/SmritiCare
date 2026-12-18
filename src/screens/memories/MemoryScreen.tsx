@@ -24,7 +24,7 @@ import * as ImagePicker from "../../utils/imagePickerCompat";
 import { useAudioRecorderWithStates } from "react-native-nitro-sound";
 import { PermissionsAndroid } from "react-native";
 
-import { getToken } from "../../services/authStorage";
+import { getAuthenticatedUserId, getToken } from "../../services/authStorage";
 import { API_BASE_URL } from "../../constants/api";
 import {
   getLocalMemories,
@@ -33,6 +33,8 @@ import {
   upsertServerMemories,
 } from "../../database/repositories/memoryRepository";
 import { syncManager } from "../../services/syncManager";
+import { readApiJson } from "../../services/apiResponse";
+import { generateLocalId } from "../../utils/idGenerator";
 import PatientBottomNav, { PATIENT_BOTTOM_CONTENT_CLEARANCE } from "../../components/PatientBottomNav";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 
@@ -119,6 +121,9 @@ export default function MemoryScreen({
   const isMobile = width < 768;
 
   const [memories, setMemories] = useState<Memory[]>([]);
+  const [unavailableImageIds, setUnavailableImageIds] = useState<Set<string>>(new Set());
+  const imageRefreshAttempts = useRef(new Set<string>());
+  const imageRefreshInProgress = useRef(new Set<string>());
   const [caregiverPatients, setCaregiverPatients] = useState<Array<{ id: string; fullName: string }>>([]);
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [editingMemoryId, setEditingMemoryId] = useState("");
@@ -136,6 +141,7 @@ export default function MemoryScreen({
 
   const [recordedAudio, setRecordedAudio] =
     useState<string | null>(null);
+  const [mediaUploadId, setMediaUploadId] = useState<string | null>(null);
 
   const [saving, setSaving] = useState(false);
   const saveInProgress = useRef(false);
@@ -171,7 +177,9 @@ export default function MemoryScreen({
         setMemories(Array.isArray(data.memories) ? data.memories : []);
         return;
       }
-      const targetUserId = userId || "patient_local";
+      // Keep support for legacy local-only sessions when reading their cache,
+      // but never use the placeholder as the owner of a new sync operation.
+      const targetUserId = userId || await getAuthenticatedUserId() || "patient_local";
 
       // 1. Instant offline load from SQLite
       const local = await getLocalMemories(targetUserId);
@@ -210,6 +218,63 @@ export default function MemoryScreen({
     }
   }, [forCaregiver, selectedPatientId, userId]);
 
+  const refreshMemoryImageUrl = useCallback(async (memoryId: string) => {
+    if (imageRefreshInProgress.current.has(memoryId)) return;
+    if (imageRefreshAttempts.current.has(memoryId)) {
+      setUnavailableImageIds((current) => new Set(current).add(memoryId));
+      return;
+    }
+
+    imageRefreshAttempts.current.add(memoryId);
+    imageRefreshInProgress.current.add(memoryId);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error("Please sign in again.");
+
+      let refreshed: Memory | undefined;
+      if (forCaregiver) {
+        if (!selectedPatientId) throw new Error("Select a connected patient first.");
+        const response = await apiFetch(`${API_BASE_URL}/api/memories/patient/${encodeURIComponent(selectedPatientId)}`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        });
+        const result = await readApiJson<{ memories?: Memory[] }>(response, "Unable to refresh this memory image.");
+        refreshed = result.memories?.find((memory) => memory.id === memoryId);
+      } else {
+        const response = await apiFetch(`${API_BASE_URL}/api/memories/${encodeURIComponent(memoryId)}`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        });
+        const result = await readApiJson<{ memory?: Memory }>(response, "Unable to refresh this memory image.");
+        refreshed = result.memory;
+      }
+
+      if (!refreshed?.imageUrl) throw new Error("A fresh image link is not available.");
+      setMemories((current) => current.map((memory) => memory.id === memoryId ? refreshed! : memory));
+      if (!forCaregiver) {
+        const ownerId = userId || await getAuthenticatedUserId();
+        if (ownerId) await upsertServerMemories(ownerId, [refreshed]);
+      }
+      setUnavailableImageIds((current) => {
+        const next = new Set(current);
+        next.delete(memoryId);
+        return next;
+      });
+    } catch {
+      setUnavailableImageIds((current) => new Set(current).add(memoryId));
+    } finally {
+      imageRefreshInProgress.current.delete(memoryId);
+    }
+  }, [forCaregiver, selectedPatientId, userId]);
+
+  const retryMemoryImage = useCallback((memoryId: string) => {
+    imageRefreshAttempts.current.delete(memoryId);
+    setUnavailableImageIds((current) => {
+      const next = new Set(current);
+      next.delete(memoryId);
+      return next;
+    });
+    void refreshMemoryImageUrl(memoryId);
+  }, [refreshMemoryImageUrl]);
+
   useEffect(() => {
     void loadMemories();
   }, [loadMemories]);
@@ -222,6 +287,7 @@ export default function MemoryScreen({
     setCategory("");
     setSelectedImage(null);
     setRecordedAudio(null);
+    setMediaUploadId(null);
     setMemoryType("text");
     setEditingMemoryId("");
   };
@@ -277,7 +343,8 @@ export default function MemoryScreen({
         Alert.alert(editing ? "Memory updated" : "Memory saved", editing ? "The patient's memory was updated." : "The memory was added to the patient's gallery.");
         return;
       }
-      const targetUserId = userId || "patient_local";
+      const targetUserId = userId || await getAuthenticatedUserId();
+      if (!targetUserId) throw new Error("Your patient account could not be identified. Please sign in again before saving this memory.");
 
       const created = await createMemoryLocally({
         userId: targetUserId,
@@ -322,8 +389,6 @@ export default function MemoryScreen({
 
       const result =
         await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["images"],
-          allowsEditing: false,
           quality: 0.8,
         });
 
@@ -338,6 +403,7 @@ export default function MemoryScreen({
             Alert.alert("Unsupported photo", "Choose a JPG, PNG, or WEBP image.");
             return;
           }
+          if (selectedImage?.uri !== asset.uri) setMediaUploadId(null);
           setSelectedImage({ uri: asset.uri, mimeType });
         }
         setRecordedAudio(null);
@@ -369,8 +435,6 @@ export default function MemoryScreen({
 
       const result =
         await ImagePicker.launchCameraAsync({
-          mediaTypes: ["images"],
-          allowsEditing: false,
           quality: 0.8,
         });
 
@@ -385,6 +449,7 @@ export default function MemoryScreen({
             Alert.alert("Unsupported photo", "Choose a JPG, PNG, or WEBP image.");
             return;
           }
+          if (selectedImage?.uri !== asset.uri) setMediaUploadId(null);
           setSelectedImage({ uri: asset.uri, mimeType });
         }
         setRecordedAudio(null);
@@ -407,6 +472,7 @@ export default function MemoryScreen({
     mimeType: string,
     memoryType: "photo" | "voice",
     token: string,
+    memoryId: string,
   ) => {
     const form = new FormData();
     form.append("file", {
@@ -418,6 +484,7 @@ export default function MemoryScreen({
     form.append("description", description.trim());
     form.append("category", category.trim() || (memoryType === "photo" ? "Photo" : "Voice"));
     form.append("type", memoryType);
+    form.append("memoryId", memoryId);
 
     const uploadPath = forCaregiver ? `/api/memories/upload/patient/${encodeURIComponent(selectedPatientId)}` : "/api/memories/upload";
     const response = await apiFetch(`${API_BASE_URL}${uploadPath}`, {
@@ -459,6 +526,8 @@ export default function MemoryScreen({
         throw new Error("Please log in again.");
       }
       if (forCaregiver && !selectedPatientId) throw new Error("Select a connected patient first.");
+      const memoryId = mediaUploadId || generateLocalId("media");
+      if (!mediaUploadId) setMediaUploadId(memoryId);
 
       const extension = selectedImage.mimeType === "image/png"
         ? "png"
@@ -473,6 +542,7 @@ export default function MemoryScreen({
         selectedImage.mimeType,
         "photo",
         token,
+        memoryId,
       );
 
       resetForm();
@@ -510,6 +580,7 @@ export default function MemoryScreen({
 
       await recorder.startRecorder();
 
+      setMediaUploadId(null);
       setSelectedImage(null);
       setRecordedAudio(null);
     } catch (error) {
@@ -575,6 +646,8 @@ export default function MemoryScreen({
         throw new Error("Please log in again.");
       }
       if (forCaregiver && !selectedPatientId) throw new Error("Select a connected patient first.");
+      const memoryId = mediaUploadId || generateLocalId("media");
+      if (!mediaUploadId) setMediaUploadId(memoryId);
 
       const fileName = `memory-${Date.now()}.m4a`;
 
@@ -584,6 +657,7 @@ export default function MemoryScreen({
         "audio/mp4",
         "voice",
         token,
+        memoryId,
       );
 
       resetForm();
@@ -636,7 +710,8 @@ export default function MemoryScreen({
           Alert.alert("Memory deleted", "The memory was removed from the patient's gallery.");
           return;
         }
-        const targetUserId = userId || "patient_local";
+        const targetUserId = userId || await getAuthenticatedUserId();
+        if (!targetUserId) throw new Error("Your patient account could not be identified. Please sign in again before deleting this memory.");
         await deleteMemoryLocally(targetUserId, id);
 
         setMemories((current) =>
@@ -1097,15 +1172,31 @@ export default function MemoryScreen({
                 key={memory.id}
                 style={styles.memoryCard}
               >
-                {memory.imageUrl && (
+                {memory.imageUrl ? unavailableImageIds.has(memory.id) ? (
+                  <View style={styles.memoryImageError} accessibilityRole="alert">
+                    <MaterialIcons name="image-not-supported" size={28} color={COLORS.onSurfaceVariant} />
+                    <Text style={styles.memoryImageErrorText}>This private image could not be loaded.</Text>
+                    <Pressable onPress={() => retryMemoryImage(memory.id)} accessibilityRole="button" style={styles.memoryImageRetry}>
+                      <Text style={styles.memoryImageRetryText}>Try again</Text>
+                    </Pressable>
+                  </View>
+                ) : (
                   <Image
-                    source={{
-                      uri: memory.imageUrl,
-                    }}
+                    source={{ uri: memory.imageUrl }}
                     style={styles.memoryImage}
                     resizeMode="cover"
+                    onError={() => void refreshMemoryImageUrl(memory.id)}
+                    onLoad={() => {
+                      imageRefreshAttempts.current.delete(memory.id);
+                      setUnavailableImageIds((current) => {
+                        if (!current.has(memory.id)) return current;
+                        const next = new Set(current);
+                        next.delete(memory.id);
+                        return next;
+                      });
+                    }}
                   />
-                )}
+                ) : null}
 
                 <View style={styles.memoryBody}>
                   <View style={styles.memoryHeader}>
@@ -1634,6 +1725,34 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 220,
     backgroundColor: COLORS.surfaceHigh,
+  },
+
+  memoryImageError: {
+    minHeight: 160,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    padding: 16,
+    backgroundColor: COLORS.surfaceLow,
+  },
+
+  memoryImageErrorText: {
+    color: COLORS.onSurfaceVariant,
+    fontSize: 14,
+    textAlign: "center",
+  },
+
+  memoryImageRetry: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: COLORS.primaryFixed,
+  },
+
+  memoryImageRetryText: {
+    color: COLORS.primary,
+    fontWeight: "700",
   },
 
   memoryBody: {

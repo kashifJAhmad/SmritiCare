@@ -1,9 +1,14 @@
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
+const path = require("node:path");
+process.env.S3_BUCKET_NAME = process.env.S3_BUCKET_NAME || "smriticare-unit-test-bucket";
 const {
   createMemoryObjectKey,
   isOwnedMemoryObjectKey,
   isLegacyMediaUrl,
   resolveMemoryMedia,
+  uploadMemoryObject,
+  MemoryMediaSerializationError,
 } = require("../dist/services/storage.service.js");
 
 async function main() {
@@ -20,6 +25,33 @@ async function main() {
   assert.equal(isOwnedMemoryObjectKey("memories/patient_123/../private.jpg", "patient_123"), false);
   assert.equal(isOwnedMemoryObjectKey("memories/patient_123/550e8400-e29b-11d4-a716-446655440000.jpg", "patient_123"), false);
   console.log("PASS only valid media keys for the matching owner are accepted");
+
+  const uploadedCommands = [];
+  const fakeS3 = { async send(command) { uploadedCommands.push(command); return {}; } };
+  await uploadMemoryObject(valid, Buffer.from("test-media"), "image/webp", "patient_123", fakeS3);
+  assert.equal(uploadedCommands.length, 1);
+  assert.equal(uploadedCommands[0].input.Key, valid);
+  assert.equal(uploadedCommands[0].input.ContentType, "image/webp");
+  for (const invalid of [
+    "memories/patient_other/550e8400-e29b-41d4-a716-446655440000.webp",
+    "memories/patient_123/../private.jpg",
+    "memories/patient_123/not-a-uuid.jpg",
+  ]) {
+    await assert.rejects(uploadMemoryObject(invalid, Buffer.from("x"), "image/jpeg", "patient_123", fakeS3), /Invalid memory storage key/);
+  }
+  assert.equal(uploadedCommands.length, 1, "invalid keys must be rejected before S3 is called");
+  console.log("PASS memory upload accepts only owner-scoped managed keys before issuing PutObject");
+
+  const childEnv = { ...process.env };
+  delete childEnv.S3_BUCKET_NAME;
+  const missingBucket = spawnSync(process.execPath, ["-e", "require('./dist/services/storage.service.js')"], {
+    cwd: path.resolve(__dirname, ".."),
+    env: childEnv,
+    encoding: "utf8",
+  });
+  assert.notEqual(missingBucket.status, 0);
+  assert.match(missingBucket.stderr, /S3_BUCKET_NAME must be configured/);
+  console.log("PASS missing S3 bucket configuration fails closed instead of falling back to production storage");
 
   const legacy = "https://api.example.test/uploads/memories/old-photo.jpg";
   assert.equal(isLegacyMediaUrl(legacy), true);
@@ -41,6 +73,10 @@ async function main() {
   assert.equal(await resolveMemoryMedia(expired, "patient_123", fakeSigner, {}), `https://signed.example/${encodeURIComponent(valid)}?fresh=1`);
   assert.equal(await resolveMemoryMedia(pathStyle, "patient_123", fakeSigner, {}), `https://signed.example/${encodeURIComponent(valid)}?fresh=1`);
   assert.equal(signCalls.length, 2);
+  await assert.rejects(
+    resolveMemoryMedia(valid, "patient_123", async () => { throw new Error("sensitive AWS request detail"); }, {}),
+    (error) => error instanceof MemoryMediaSerializationError && error.message === "Unable to prepare memory media.",
+  );
   assert.equal(signCalls[0].bucket, bucket);
   assert.equal(signCalls[0].key, valid);
   assert.equal(signCalls[0].options.expiresIn, 300);

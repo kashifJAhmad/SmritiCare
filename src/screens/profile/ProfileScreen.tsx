@@ -888,10 +888,6 @@ export default function ProfileScreen({
 
       const result =
         await ImagePicker.launchImageLibraryAsync({
-          mediaTypes:
-            ImagePicker.MediaTypeOptions.Images,
-          allowsEditing: true,
-          aspect: [1, 1],
           maxWidth: 1024,
           maxHeight: 1024,
           quality: 0.85,
@@ -930,8 +926,6 @@ export default function ProfileScreen({
 
       const result =
         await ImagePicker.launchCameraAsync({
-          allowsEditing: true,
-          aspect: [1, 1],
           maxWidth: 1024,
           maxHeight: 1024,
           quality: 0.85,

@@ -26,6 +26,7 @@ import { API_BASE_URL } from "../../constants/api";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { clearCurrentUserOfflineApiCache } from "../../services/offlineApi";
 import { getToken } from "../../services/authStorage";
+import { readApiJson } from "../../services/apiResponse";
 
 const COLORS = {
   background: "#FBF9F1",
@@ -69,6 +70,7 @@ type CaregiverDashboardScreenProps = {
   onRoutine?: () => void;
   onNotes?: () => void;
   onPatientMemories?: () => void;
+  onMedicalHelp?: () => void;
   onLogout?: () => void;
 };
 
@@ -268,6 +270,7 @@ export default function CaregiverDashboardScreen({
   onRoutine,
   onNotes,
   onPatientMemories,
+  onMedicalHelp,
   onLogout,
 }: CaregiverDashboardScreenProps) {
   const insets = useSafeAreaInsets();
@@ -323,7 +326,7 @@ export default function CaregiverDashboardScreen({
           }
         );
 
-        const result = await response.json();
+        const result = await readApiJson<{ success: boolean; message?: string; patients?: unknown[]; connections?: unknown[] }>(response, "Unable to load connected patients.");
 
         if (!response.ok || !result.success) {
           throw new Error(
@@ -356,8 +359,8 @@ export default function CaregiverDashboardScreen({
       const token = await getToken();
       if (!token) throw new Error("Please log in again.");
       const response = await apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/connection-requests?direction=outgoing`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.message || "Unable to load connection requests.");
+      const result = await readApiJson<{ success: boolean; requests?: OutgoingConnectionRequest[] }>(response, "Unable to load connection requests.");
+      if (!result.success) throw new Error("The server could not load connection requests.");
       setConnectionRequests(Array.isArray(result.requests) ? result.requests : []);
     } catch (error) {
       if (!silent) showMessage("Connection requests", error instanceof Error ? error.message : "Unable to load requests.");
@@ -378,8 +381,8 @@ export default function CaregiverDashboardScreen({
         const token = await getToken();
         if (!token) throw new Error("Please log in again.");
         const response = await apiFetch(`${API_BASE_URL}/api/caregiver-ecosystem/connection-requests/${encodeURIComponent(request.id)}/cancel`, { method: "POST", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
-        const result = await response.json();
-        if (!response.ok || !result.success || result.request?.status !== "CANCELLED") throw new Error(result.message || "The request could not be cancelled.");
+        const result = await readApiJson<{ success: boolean; request?: OutgoingConnectionRequest }>(response, "The request could not be cancelled.");
+        if (!result.success || result.request?.status !== "CANCELLED") throw new Error("The server did not confirm that the request was cancelled.");
         setConnectionRequests((current) => current.map((item) => item.id === request.id ? { ...item, status: "CANCELLED" } : item));
         showMessage("Request cancelled", "The patient will no longer see this pending request.");
       } catch (error) { showMessage("Unable to cancel request", error instanceof Error ? error.message : "Please try again."); }
@@ -449,9 +452,9 @@ export default function CaregiverDashboardScreen({
         }
       );
 
-      const result = await response.json();
+      const result = await readApiJson<{ success: boolean; message?: string }>(response, "Unable to send the connection request.");
 
-      if (!response.ok || !result.success) {
+      if (!result.success) {
         throw new Error(
           result.message ||
             "Unable to connect this patient."
@@ -917,6 +920,13 @@ export default function CaregiverDashboardScreen({
             title="Patient Memories"
             description="Share stories, photos and voice memories with a patient."
             onPress={onPatientMemories}
+          />
+
+          <CareToolCard
+            icon="medical-services"
+            title="Medical Help"
+            description="Open medical documents and appointments shared by a connected patient."
+            onPress={onMedicalHelp}
           />
 
           <CareToolCard

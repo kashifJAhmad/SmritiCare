@@ -8,8 +8,8 @@ export class ApiResponseError extends Error {
 function messageForStatus(status: number, fallback: string): string {
   if (status === 401) return "Your sign-in has expired. Please sign in again.";
   if (status === 403) return "You do not have permission to view this patient's records.";
-  if (status === 404) return "This patient-progress API is unavailable on the server. Please update the backend and try again.";
-  if (status >= 500) return "The server could not load patient progress. Please try again later.";
+  if (status === 404) return `${fallback} The API is unavailable at the requested route or the record was not found.`;
+  if (status >= 500) return `${fallback} The server could not complete this request. Please try again later.`;
   return fallback;
 }
 

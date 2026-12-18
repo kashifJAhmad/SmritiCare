@@ -8,9 +8,20 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID } from "crypto";
 
 const REGION = process.env.AWS_REGION || "ap-south-1";
-const BUCKET = process.env.S3_BUCKET_NAME || "smriticcare-private-files-kashif-2026-2";
+const BUCKET = (() => {
+  const bucket = process.env.S3_BUCKET_NAME?.trim();
+  if (!bucket) throw new Error("S3_BUCKET_NAME must be configured.");
+  return bucket;
+})();
 const SIGNED_URL_TTL_SECONDS = 300;
 const s3 = new S3Client({ region: REGION }); // Uses the SDK default credential provider chain (EC2 role in production).
+
+export class MemoryMediaSerializationError extends Error {
+  constructor() {
+    super("Unable to prepare memory media.");
+    this.name = "MemoryMediaSerializationError";
+  }
+}
 
 export class ProfileImageSerializationError extends Error {
   constructor() {
@@ -105,14 +116,41 @@ function getOwnedMemoryKeyFromS3Url(value: string, url: URL, expectedBucket: str
   return isOwnedMemoryObjectKey(key, ownerId) ? key : null;
 }
 
-export async function uploadMemoryObject(key: string, body: Buffer, contentType: string): Promise<void> {
-  if (!key.startsWith("memories/")) throw new Error("Invalid memory storage key.");
-  await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: contentType }));
+export async function uploadMemoryObject(
+  key: string,
+  body: Buffer,
+  contentType: string,
+  ownerId: string,
+  client: Pick<S3Client, "send"> = s3,
+): Promise<void> {
+  if (!isOwnedMemoryObjectKey(key, ownerId)) throw new Error("Invalid memory storage key.");
+  await client.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: contentType }));
 }
 
 export async function uploadProfileImageObject(key: string, body: Buffer, contentType: string, ownerId: string): Promise<void> {
   if (!isOwnedProfileImageObjectKey(key, ownerId)) throw new Error("Invalid profile image storage key.");
   await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: contentType }));
+}
+
+export function createMedicalDocumentObjectKey(patientId: string, mimeType: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(patientId)) throw new Error("Invalid medical document owner ID.");
+  const extension = ({ "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png" } as Record<string, string>)[mimeType];
+  if (!extension) throw new Error("Unsupported medical document type.");
+  return `medical/${patientId}/${randomUUID()}${extension}`;
+}
+
+export async function uploadMedicalDocumentObject(key: string, body: Buffer, contentType: string, patientId: string): Promise<void> {
+  if (!isOwnedMedicalDocumentObjectKey(key, patientId)) throw new Error("Invalid medical document storage key.");
+  await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: contentType }));
+}
+
+export async function resolveMedicalDocument(key: string, patientId: string): Promise<string> {
+  if (!isOwnedMedicalDocumentObjectKey(key, patientId)) throw new Error("Invalid medical document reference.");
+  return getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: 120 });
+}
+
+export function isOwnedMedicalDocumentObjectKey(key: string, patientId: string): boolean {
+  return new RegExp(`^medical/${patientId}/[0-9a-f-]{36}\\.(pdf|jpg|png)$`, "i").test(key) && !key.includes("..");
 }
 
 export async function deleteMemoryObject(key: string, ownerId: string): Promise<void> {
@@ -153,7 +191,11 @@ export async function resolveMemoryMedia(
     }
   }
 
-  return signUrl(client, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: SIGNED_URL_TTL_SECONDS });
+  try {
+    return await signUrl(client, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: SIGNED_URL_TTL_SECONDS });
+  } catch {
+    throw new MemoryMediaSerializationError();
+  }
 }
 
 export async function resolveProfileImage(

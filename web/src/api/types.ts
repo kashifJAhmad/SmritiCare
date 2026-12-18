@@ -1,5 +1,23 @@
 export type UserRole = "PATIENT" | "CAREGIVER";
 
+export interface MedicalDocument {
+  id: string; patientId: string; uploaderId: string; title: string; documentType: string;
+  doctorName: string | null; hospitalName: string | null; documentDate: string | null;
+  mimeType: string; fileSize: number; notes: string | null; createdAt: string; updatedAt: string; deletedAt: string | null;
+}
+export interface MedicalDocumentUpload {
+  patientId?: string; file: File; title: string; documentType: string; doctorName?: string; hospitalName?: string; documentDate?: string; notes?: string;
+}
+export interface DoctorAppointment {
+  id: string; patientId: string; doctorName: string; hospitalName: string | null; specialty: string | null;
+  appointmentDate: string; address: string | null; contactNumber: string | null; notes: string | null;
+  status: "UPCOMING" | "COMPLETED" | "CANCELLED"; createdAt: string; updatedAt: string; deletedAt: string | null;
+}
+export type CreateAppointmentRequest = Pick<DoctorAppointment, "doctorName" | "appointmentDate"> & Partial<Pick<DoctorAppointment, "patientId" | "hospitalName" | "specialty" | "address" | "contactNumber" | "notes" | "status">>;
+export type UpdateAppointmentRequest = Partial<Omit<CreateAppointmentRequest, "patientId">>;
+export interface MedicalPermissionUpdate { canViewDocuments: boolean; canUploadDocuments: boolean; canDownloadDocuments: boolean; canManageAppointments: boolean; canDeleteDocuments: boolean; }
+export interface MedicalAccessGrant { caregiver: Pick<UserProfile, "id" | "fullName" | "email">; active: boolean; permissions: MedicalPermissionUpdate; grantedAt: string | null; revokedAt: string | null; }
+
 export interface UserProfile {
   id: string;
   fullName: string;

@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+process.env.S3_BUCKET_NAME = process.env.S3_BUCKET_NAME || "smriticare-unit-test-bucket";
 const { createMemoryDeletionCoordinator } = require("../dist/services/memoryDeletion.service.js");
 
 const key = "memories/patient_123/550e8400-e29b-41d4-a716-446655440000.jpg";

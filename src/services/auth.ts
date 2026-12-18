@@ -5,6 +5,30 @@ import {
     saveAuthenticatedUserId,
     saveToken as saveStoredToken,
 } from "./authStorage";
+import type { MedicalDocument, DoctorAppointment, MedicalAccessGrant, MedicalPermissionUpdate } from "../../web/src/api/types";
+
+export interface MobileMedicalDocumentUpload {
+    patientId?: string;
+    file: { uri: string; name: string; type: string };
+    title: string;
+    documentType: string;
+    doctorName?: string;
+    hospitalName?: string;
+    documentDate?: string;
+    notes?: string;
+}
+
+export type MobileAppointmentInput = {
+    patientId?: string;
+    doctorName?: string;
+    appointmentDate?: string;
+    hospitalName?: string | null;
+    specialty?: string | null;
+    address?: string | null;
+    contactNumber?: string | null;
+    notes?: string | null;
+    status?: "UPCOMING" | "COMPLETED" | "CANCELLED";
+};
 
 export type UserRole = "PATIENT" | "CAREGIVER";
 
@@ -44,12 +68,32 @@ type AuthResponse = {
 
 const REQUEST_TIMEOUT_MS = 15000;
 
+export type AuthRequestErrorCode =
+    | "CONFIG"
+    | "TIMEOUT"
+    | "NETWORK"
+    | "INVALID_CREDENTIALS"
+    | "SERVER"
+    | "HTTP"
+    | "RESPONSE";
+
+export class AuthRequestError extends Error {
+    constructor(
+        message: string,
+        readonly code: AuthRequestErrorCode,
+        readonly status = 0,
+    ) {
+        super(message);
+        this.name = "AuthRequestError";
+    }
+}
+
 async function request(
     endpoint: string,
     options: RequestInit = {},
 ) {
     if (!API_BASE_URL) {
-        throw new Error("Production API base URL is not configured.");
+        throw new AuthRequestError("SmritiCare API is not configured for this build.", "CONFIG");
     }
 
     const controller = new AbortController();
@@ -63,16 +107,22 @@ async function request(
                 ...options,
                 signal: options.signal ?? controller.signal,
                 headers: {
-                    "Content-Type": "application/json",
+                    ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
                     ...(options.headers || {}),
                 },
             },
         );
     } catch (error: any) {
         if (error?.name === "AbortError") {
-            throw new Error("Request timed out. Please check your internet connection.");
+            throw new AuthRequestError(
+                `The sign-in request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds. The server did not respond in time; please retry when your connection is stable.`,
+                "TIMEOUT",
+            );
         }
-        throw error;
+        throw new AuthRequestError(
+            "Could not reach the SmritiCare server. Check your internet connection and try again.",
+            "NETWORK",
+        );
     } finally {
         clearTimeout(timeoutId);
     }
@@ -86,10 +136,34 @@ async function request(
     }
 
     if (!response.ok) {
-        throw new Error(
-            data?.message ||
-                data?.error ||
-                `Request failed with status ${response.status}`,
+        if (response.status === 401) {
+            throw new AuthRequestError(
+                data?.message || "Email, password, or selected account type is incorrect.",
+                "INVALID_CREDENTIALS",
+                response.status,
+            );
+        }
+
+        if (response.status >= 500) {
+            throw new AuthRequestError(
+                "The SmritiCare server could not complete sign-in. Please try again shortly.",
+                "SERVER",
+                response.status,
+            );
+        }
+
+        throw new AuthRequestError(
+            data?.message || data?.error || `The sign-in request was rejected (${response.status}).`,
+            "HTTP",
+            response.status,
+        );
+    }
+
+    if (data === null || typeof data !== "object") {
+        throw new AuthRequestError(
+            "The server returned an unreadable sign-in response. Please try again.",
+            "RESPONSE",
+            response.status,
         );
     }
 
@@ -282,3 +356,40 @@ export async function getCurrentCaregiver(
 
     return user;
 }
+
+const medicalJson = (body: unknown) => JSON.stringify(body);
+const medicalPath = (id: string) => encodeURIComponent(id);
+async function medicalRequest<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
+    const response = await request(path, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } });
+    if (!response || typeof response !== "object") throw new AuthRequestError("The server returned an unreadable medical response.", "RESPONSE");
+    return response as T;
+}
+
+export const medicalApi = {
+    listDocuments: (token: string, patientId?: string) => medicalRequest<{ success: boolean; documents: MedicalDocument[] }>(`/api/medical/documents${patientId ? `?patientId=${encodeURIComponent(patientId)}` : ""}`, token),
+    getDocument: (token: string, id: string) => medicalRequest<{ success: boolean; document: MedicalDocument }>(`/api/medical/documents/${medicalPath(id)}`, token),
+    uploadDocument: (token: string, input: MobileMedicalDocumentUpload) => {
+        const form = new FormData();
+        if (input.patientId) form.append("patientId", input.patientId);
+        form.append("title", input.title); form.append("documentType", input.documentType);
+        if (input.doctorName) form.append("doctorName", input.doctorName);
+        if (input.hospitalName) form.append("hospitalName", input.hospitalName);
+        if (input.documentDate) form.append("documentDate", input.documentDate);
+        if (input.notes) form.append("notes", input.notes);
+        form.append("file", { uri: input.file.uri, name: input.file.name, type: input.file.type } as unknown as Blob);
+        return medicalRequest<{ success: boolean; document: MedicalDocument }>("/api/medical/documents/upload", token, { method: "POST", body: form });
+    },
+    getDocumentDownloadUrl: (token: string, id: string) => medicalRequest<{ success: boolean; document: MedicalDocument; url: string }>(`/api/medical/documents/${medicalPath(id)}/download`, token),
+    updateDocument: (token: string, id: string, input: Partial<Pick<MedicalDocument, "title" | "documentType" | "doctorName" | "hospitalName" | "documentDate" | "notes">>) => medicalRequest<{ success: boolean; document: MedicalDocument }>(`/api/medical/documents/${medicalPath(id)}`, token, { method: "PUT", body: medicalJson(input) }),
+    deleteDocument: (token: string, id: string) => medicalRequest<{ success: boolean; document: MedicalDocument }>(`/api/medical/documents/${medicalPath(id)}`, token, { method: "DELETE" }),
+    createAppointment: (token: string, input: MobileAppointmentInput) => medicalRequest<{ success: boolean; appointment: DoctorAppointment }>("/api/medical/appointments", token, { method: "POST", body: medicalJson(input) }),
+    listAppointments: (token: string, patientId?: string) => medicalRequest<{ success: boolean; appointments: DoctorAppointment[] }>(`/api/medical/appointments${patientId ? `?patientId=${encodeURIComponent(patientId)}` : ""}`, token),
+    getAppointment: (token: string, id: string) => medicalRequest<{ success: boolean; appointment: DoctorAppointment }>(`/api/medical/appointments/${medicalPath(id)}`, token),
+    updateAppointment: (token: string, id: string, input: MobileAppointmentInput) => medicalRequest<{ success: boolean; appointment: DoctorAppointment }>(`/api/medical/appointments/${medicalPath(id)}`, token, { method: "PUT", body: medicalJson(input) }),
+    archiveAppointment: (token: string, id: string) => medicalRequest<{ success: boolean; appointment: DoctorAppointment }>(`/api/medical/appointments/${medicalPath(id)}`, token, { method: "DELETE" }),
+    getMedicalAccess: (token: string) => medicalRequest<{ success: boolean; caregivers: MedicalAccessGrant[] }>("/api/medical/access", token),
+    getPatientMedicalPermissions: (token: string, patientId: string) => medicalRequest<{ success: boolean; active: boolean; permissions: MedicalPermissionUpdate; grantedAt: string | null }>(`/api/medical/patients/${medicalPath(patientId)}/access`, token),
+    grantMedicalAccess: (token: string, caregiverId: string, permissions: MedicalPermissionUpdate) => medicalRequest<{ success: boolean; grant: MedicalAccessGrant }>(`/api/medical/access/${medicalPath(caregiverId)}`, token, { method: "POST", body: medicalJson(permissions) }),
+    updateMedicalAccess: (token: string, caregiverId: string, permissions: MedicalPermissionUpdate) => medicalRequest<{ success: boolean; grant: MedicalAccessGrant }>(`/api/medical/access/${medicalPath(caregiverId)}`, token, { method: "PUT", body: medicalJson(permissions) }),
+    revokeMedicalAccess: (token: string, caregiverId: string) => medicalRequest<{ success: boolean; result: { revoked: boolean; alreadyRevoked?: boolean } }>(`/api/medical/access/${medicalPath(caregiverId)}`, token, { method: "DELETE" }),
+};

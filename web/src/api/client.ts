@@ -11,6 +11,13 @@ import type {
   UpdateProfileInput,
   UserProfile,
   UserRole,
+  MedicalDocument,
+  MedicalDocumentUpload,
+  DoctorAppointment,
+  CreateAppointmentRequest,
+  UpdateAppointmentRequest,
+  MedicalAccessGrant,
+  MedicalPermissionUpdate,
 } from "./types";
 
 export class ApiError extends Error {
@@ -195,19 +202,20 @@ export const api = {
   deleteMemory: (token: string, memoryId: string) =>
     request<{ success: boolean; message: string }>(itemPath("/api/memories", memoryId), token, { method: "DELETE" }),
 
-  uploadMemory: (token: string, input: { title: string; description: string; category: string; type: "photo" | "voice"; file: File }) => {
+  uploadMemory: (token: string, input: { title: string; description: string; category: string; type: "photo" | "voice"; file: File; memoryId?: string }) => {
     const form = new FormData();
     form.set("title", input.title);
     form.set("description", input.description);
     form.set("category", input.category);
     form.set("type", input.type);
+    if (input.memoryId) form.set("memoryId", input.memoryId);
     form.set("file", input.file);
     return request<{ success: boolean; memory: MemoryItem }>("/api/memories/upload", token, { method: "POST", body: form });
   },
 
-  uploadPatientMemory: (token: string, patientId: string, input: { title: string; description: string; category: string; type: "photo" | "voice"; file: File }) => {
+  uploadPatientMemory: (token: string, patientId: string, input: { title: string; description: string; category: string; type: "photo" | "voice"; file: File; memoryId?: string }) => {
     const form = new FormData();
-    form.set("title", input.title); form.set("description", input.description); form.set("category", input.category); form.set("type", input.type); form.set("file", input.file);
+    form.set("title", input.title); form.set("description", input.description); form.set("category", input.category); form.set("type", input.type); if (input.memoryId) form.set("memoryId", input.memoryId); form.set("file", input.file);
     return request<{ success: boolean; memory: MemoryItem }>(`/api/memories/upload/patient/${encodeURIComponent(patientId)}`, token, { method: "POST", body: form });
   },
 
@@ -258,6 +266,32 @@ export const api = {
 
   resolveAlert: (token: string, alertId: string) =>
     request<{ success: boolean; alert: AlertItem }>(`${itemPath("/api/alerts", alertId)}/resolve`, token, { method: "POST" }),
+
+  listDocuments: (token: string, patientId?: string) => request<{ success: boolean; documents: MedicalDocument[] }>(`/api/medical/documents${patientId ? `?patientId=${encodeURIComponent(patientId)}` : ""}`, token),
+  getDocument: (token: string, id: string) => request<{ success: boolean; document: MedicalDocument }>(itemPath("/api/medical/documents", id), token),
+  uploadDocument: (token: string, input: MedicalDocumentUpload) => {
+    const form = new FormData();
+    if (input.patientId) form.append("patientId", input.patientId);
+    form.append("file", input.file);
+    for (const field of ["title", "documentType", "doctorName", "hospitalName", "documentDate", "notes"] as const) {
+      if (input[field] !== undefined) form.append(field, input[field]!);
+    }
+    return request<{ success: boolean; document: MedicalDocument }>("/api/medical/documents/upload", token, { method: "POST", body: form });
+  },
+  getDocumentDownloadUrl: (token: string, id: string) => request<{ success: boolean; document: MedicalDocument; url: string }>(`${itemPath("/api/medical/documents", id)}/download`, token),
+  updateDocument: (token: string, id: string, input: Partial<Pick<MedicalDocument, "title" | "documentType" | "doctorName" | "hospitalName" | "documentDate" | "notes">>) => request<{ success: boolean; document: MedicalDocument }>(itemPath("/api/medical/documents", id), token, { method: "PUT", body: jsonBody(input) }),
+  deleteDocument: (token: string, id: string) => request<{ success: boolean; document: MedicalDocument }>(itemPath("/api/medical/documents", id), token, { method: "DELETE" }),
+
+  createAppointment: (token: string, input: CreateAppointmentRequest) => request<{ success: boolean; appointment: DoctorAppointment }>("/api/medical/appointments", token, { method: "POST", body: jsonBody(input) }),
+  listAppointments: (token: string, patientId?: string) => request<{ success: boolean; appointments: DoctorAppointment[] }>(`/api/medical/appointments${patientId ? `?patientId=${encodeURIComponent(patientId)}` : ""}`, token),
+  getAppointment: (token: string, id: string) => request<{ success: boolean; appointment: DoctorAppointment }>(itemPath("/api/medical/appointments", id), token),
+  updateAppointment: (token: string, id: string, input: UpdateAppointmentRequest) => request<{ success: boolean; appointment: DoctorAppointment }>(itemPath("/api/medical/appointments", id), token, { method: "PUT", body: jsonBody(input) }),
+  archiveAppointment: (token: string, id: string) => request<{ success: boolean; appointment: DoctorAppointment }>(itemPath("/api/medical/appointments", id), token, { method: "DELETE" }),
+
+  getMedicalAccess: (token: string) => request<{ success: boolean; caregivers: MedicalAccessGrant[] }>("/api/medical/access", token),
+  grantMedicalAccess: (token: string, caregiverId: string, permissions: MedicalPermissionUpdate) => request<{ success: boolean; grant: MedicalAccessGrant }>(`/api/medical/access/${encodeURIComponent(caregiverId)}`, token, { method: "POST", body: jsonBody(permissions) }),
+  updateMedicalAccess: (token: string, caregiverId: string, permissions: MedicalPermissionUpdate) => request<{ success: boolean; grant: MedicalAccessGrant }>(`/api/medical/access/${encodeURIComponent(caregiverId)}`, token, { method: "PUT", body: jsonBody(permissions) }),
+  revokeMedicalAccess: (token: string, caregiverId: string) => request<{ success: boolean; result: { revoked: boolean; alreadyRevoked?: boolean } }>(`/api/medical/access/${encodeURIComponent(caregiverId)}`, token, { method: "DELETE" }),
 
   contacts: (token: string) => request<{ success: boolean; contacts: EmergencyContact[] }>("/api/emergency-contacts", token),
 

@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const jwt = require("jsonwebtoken");
+process.env.S3_BUCKET_NAME = process.env.S3_BUCKET_NAME || "smriticare-unit-test-bucket";
 const {
   createProfileImageObjectKey,
   isOwnedProfileImageObjectKey,

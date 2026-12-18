@@ -47,6 +47,7 @@ export function MemoriesPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState<MemoryInput>({ title: "", description: "", category: "" });
   const [memoryMode, setMemoryMode] = useState<"text" | "photo" | "voice">("text");
+  const [mediaUploadId, setMediaUploadId] = useState<string | null>(null);
   const uploadType = memoryMode === "voice" ? "voice" : "photo";
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -116,11 +117,14 @@ export function MemoriesPage() {
     setActionError(null);
     setActionMessage(null);
     try {
-      const uploadInput: { title: string; description: string; category: string; type: "photo" | "voice"; file: File } = { ...form, title: form.title.trim(), description: form.description.trim(), category: form.category?.trim() || "", type: uploadType, file };
+      const uploadId = mediaUploadId || crypto.randomUUID();
+      if (!mediaUploadId) setMediaUploadId(uploadId);
+      const uploadInput: { title: string; description: string; category: string; type: "photo" | "voice"; file: File; memoryId: string } = { ...form, title: form.title.trim(), description: form.description.trim(), category: form.category?.trim() || "", type: uploadType, file, memoryId: uploadId };
       const result = caregiverMode ? await api.uploadPatientMemory(token, patientId, uploadInput) : await api.uploadMemory(token, uploadInput);
       setData((current) => [result.memory, ...(current || [])]);
       setForm({ title: "", description: "", category: "" });
       setFile(null);
+      setMediaUploadId(null);
       setShowCreate(false);
       setActionMessage("Your media memory has been saved.");
     } catch (reason) {
@@ -180,15 +184,15 @@ export function MemoriesPage() {
         <section className="panel memory-create-panel">
           <div className="panel-heading"><div><span className="section-kicker">ADD SOMETHING MEANINGFUL</span><h2>Save a memory</h2></div><button className="icon-button" type="button" onClick={() => setShowCreate(false)} aria-label="Close form"><X aria-hidden="true" /></button></div>
           <div className="memory-form-tabs" role="group" aria-label="Memory type">
-            <button type="button" className={memoryMode === "text" ? "memory-type-active" : ""} onClick={() => { setMemoryMode("text"); setFile(null); }}><BookHeart aria-hidden="true" /> Text note</button>
-            <button type="button" className={memoryMode === "photo" ? "memory-type-active" : ""} onClick={() => { setMemoryMode("photo"); setFile(null); }}><ImagePlus aria-hidden="true" /> Photo</button>
-            <button type="button" className={memoryMode === "voice" ? "memory-type-active" : ""} onClick={() => { setMemoryMode("voice"); setFile(null); }}><FileAudio2 aria-hidden="true" /> Voice note</button>
+            <button type="button" className={memoryMode === "text" ? "memory-type-active" : ""} onClick={() => { setMemoryMode("text"); setFile(null); setMediaUploadId(null); }}><BookHeart aria-hidden="true" /> Text note</button>
+            <button type="button" className={memoryMode === "photo" ? "memory-type-active" : ""} onClick={() => { setMemoryMode("photo"); setFile(null); setMediaUploadId(null); }}><ImagePlus aria-hidden="true" /> Photo</button>
+            <button type="button" className={memoryMode === "voice" ? "memory-type-active" : ""} onClick={() => { setMemoryMode("voice"); setFile(null); setMediaUploadId(null); }}><FileAudio2 aria-hidden="true" /> Voice note</button>
           </div>
           <form className="form-grid" onSubmit={memoryMode === "text" ? createTextMemory : uploadMemory}>
             <label className="form-field"><span>Title</span><input required maxLength={120} value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="Give this memory a name" /></label>
             <label className="form-field"><span>Category (optional)</span><input maxLength={60} value={form.category || ""} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} placeholder="e.g. Family, Places, Routines" /></label>
             <label className="form-field form-span-two"><span>{memoryMode === "text" ? "What would you like to remember?" : "Description (optional)"}</span><textarea rows={3} maxLength={1500} required={memoryMode === "text"} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Add a note with the details you want to keep" /></label>
-            {memoryMode !== "text" ? <label className="form-field form-span-two file-picker"><span>{memoryMode === "photo" ? "Choose a photo" : "Choose an audio file"}</span><input type="file" accept={memoryMode === "photo" ? "image/jpeg,image/png,image/webp" : "audio/mp4,audio/aac,audio/webm,audio/mpeg,audio/wav,audio/x-m4a"} onChange={(event) => setFile(event.target.files?.[0] || null)} required /><small>Maximum 25 MB. Media is stored through SmritiCare’s existing S3 upload route.</small></label> : null}
+            {memoryMode !== "text" ? <label className="form-field form-span-two file-picker"><span>{memoryMode === "photo" ? "Choose a photo" : "Choose an audio file"}</span><input type="file" accept={memoryMode === "photo" ? "image/jpeg,image/png,image/webp" : "audio/mp4,audio/aac,audio/webm,audio/mpeg,audio/wav,audio/x-m4a"} onChange={(event) => { const nextFile = event.target.files?.[0] || null; if (file?.name !== nextFile?.name || file?.size !== nextFile?.size || file?.lastModified !== nextFile?.lastModified) setMediaUploadId(null); setFile(nextFile); }} required /><small>Maximum 25 MB. Media is stored through SmritiCare’s existing S3 upload route.</small></label> : null}
             <div className="form-actions form-span-two"><button className="button button-outline" type="button" onClick={() => setShowCreate(false)}>Cancel</button><button className="button button-primary" type="submit" disabled={busy}><Upload className="h-4 w-4" aria-hidden="true" />{busy ? "Saving…" : "Save memory"}</button></div>
           </form>
         </section>

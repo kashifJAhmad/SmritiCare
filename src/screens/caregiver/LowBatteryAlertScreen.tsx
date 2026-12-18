@@ -24,6 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_BASE_URL } from "../../constants/api";
 import { getToken } from "../../services/authStorage";
+import { readApiJson } from "../../services/apiResponse";
 
 const COLORS = {
   background: "#FBF9F1",
@@ -388,7 +389,7 @@ export default function CaregiverDashboardScreen({
         }
       );
 
-      const result = await response.json();
+      const result = await readApiJson<{ success: boolean; message?: string }>(response, "Unable to send the connection request.");
 
       if (!response.ok || !result.success) {
         throw new Error(

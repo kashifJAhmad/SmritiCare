@@ -176,6 +176,20 @@ export async function upsertServerMemories(userId: string, memories: any[]): Pro
     // Keep pending local edits and deletes intact if the server push failed.
     if (existing?.syncStatus === 'PENDING') continue;
 
+    // Pull sync includes server tombstones so a deletion made on another
+    // client is reflected locally instead of resurrecting the cached memory.
+    if (m.deletedAt) {
+      if (existing) {
+        await db.runAsync(
+          `UPDATE local_memories SET is_deleted = 1, sync_status = 'SYNCED', updated_at = ? WHERE id = ? AND user_id = ?`,
+          new Date(m.updatedAt || m.deletedAt).toISOString(),
+          m.id,
+          userId,
+        );
+      }
+      continue;
+    }
+
     await db.runAsync(
       `INSERT INTO local_memories (id, user_id, title, description, category, image_url, audio_url, type, sync_status, is_deleted, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED', 0, ?, ?)

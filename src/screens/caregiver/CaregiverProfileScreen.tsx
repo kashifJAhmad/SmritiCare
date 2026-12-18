@@ -32,6 +32,7 @@ import { getToken } from "../../services/authStorage";
 import { API_BASE_URL } from "../../constants/api";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { clearCurrentUserOfflineApiCache } from "../../services/offlineApi";
+import { readApiJson } from "../../services/apiResponse";
 
 type EmergencyContact = {
   id: string;
@@ -575,9 +576,9 @@ export default function CaregiverProfileScreen({
         },
       );
 
-      const result = await response.json();
+      const result = await readApiJson<{ success: boolean; message?: string; request?: unknown }>(response, "Unable to send the connection request.");
 
-      if (!response.ok || !result.success) {
+      if (!result.success) {
         throw new Error(
           result.message ||
             "Unable to connect this patient.",
@@ -630,7 +631,7 @@ export default function CaregiverProfileScreen({
             },
           );
 
-          const result = await response.json();
+          const result = await readApiJson<{ success: boolean; message?: string }>(response, "Unable to disconnect this patient.");
 
           if (!response.ok || !result.success) {
             throw new Error(
@@ -709,10 +710,6 @@ export default function CaregiverProfileScreen({
 
       const result =
         await ImagePicker.launchImageLibraryAsync({
-          mediaTypes:
-            ImagePicker.MediaTypeOptions.Images,
-          allowsEditing: true,
-          aspect: [1, 1],
           maxWidth: 1024,
           maxHeight: 1024,
           quality: 0.85,
@@ -753,8 +750,6 @@ export default function CaregiverProfileScreen({
 
       const result =
         await ImagePicker.launchCameraAsync({
-          allowsEditing: true,
-          aspect: [1, 1],
           maxWidth: 1024,
           maxHeight: 1024,
           quality: 0.85,
