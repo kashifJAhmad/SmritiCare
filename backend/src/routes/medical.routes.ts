@@ -20,7 +20,14 @@ router.get("/patients/:patientId/access", controller.caregiverAccess);
 router.post("/access/:caregiverId", controller.grant);
 router.put("/access/:caregiverId", controller.update);
 router.delete("/access/:caregiverId", controller.revoke);
-router.post("/documents/upload", (req, res, next) => upload.single("file")(req, res, (error: unknown) => error ? handleMedicalUploadError(error, req, res, next) : next()));
+router.post(
+  "/documents/upload",
+  (req, res, next) => upload.single("file")(req, res, (error: unknown) => {
+    if (error) return handleMedicalUploadError(error, req, res, next);
+    next();
+  }),
+  docs.upload,
+);
 router.get("/documents", docs.list);
 router.get("/documents/:id/download", docs.download);
 router.get("/documents/:id", docs.get);
