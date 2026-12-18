@@ -4,16 +4,23 @@ import * as controller from "../controllers/medicalAccess.controller";
 import * as docs from "../controllers/medicalDocument.controller";
 import multer from "multer";
 import * as appointments from "../controllers/doctorAppointment.controller";
+import { handleMedicalUploadError, UnsupportedMedicalDocumentTypeError } from "../middleware/medicalUploadError.middleware";
 
 const router = Router();
 router.use(authenticate);
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 }, fileFilter: (_req, file, cb) => cb(null, ["application/pdf", "image/jpeg", "image/png"].includes(file.mimetype)) });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 }, fileFilter: (_req, file, cb) => {
+  if (!["application/pdf", "image/jpeg", "image/png"].includes(file.mimetype)) {
+    cb(new UnsupportedMedicalDocumentTypeError());
+    return;
+  }
+  cb(null, true);
+} });
 router.get("/access", controller.list);
 router.get("/patients/:patientId/access", controller.caregiverAccess);
 router.post("/access/:caregiverId", controller.grant);
 router.put("/access/:caregiverId", controller.update);
 router.delete("/access/:caregiverId", controller.revoke);
-router.post("/documents/upload", upload.single("file"), docs.upload);
+router.post("/documents/upload", (req, res, next) => upload.single("file")(req, res, (error: unknown) => error ? handleMedicalUploadError(error, req, res, next) : next()));
 router.get("/documents", docs.list);
 router.get("/documents/:id/download", docs.download);
 router.get("/documents/:id", docs.get);

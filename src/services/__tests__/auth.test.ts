@@ -1,7 +1,7 @@
 const mockSaveToken = jest.fn(async (_token?: string) => undefined);
 const mockSaveUserId = jest.fn(async (_userId?: string) => undefined);
 const mockClearSession = jest.fn(async () => undefined);
-const mockGetToken = jest.fn(async () => null);
+const mockGetToken = jest.fn<Promise<string | null>, []>(async () => null);
 
 jest.mock("../authStorage", () => ({
   clearAuthSession: () => mockClearSession(),
@@ -13,7 +13,7 @@ jest.mock("../authStorage", () => ({
 jest.mock("react-native", () => ({ Platform: { OS: "android" } }));
 jest.mock("../../constants/api", () => ({ API_BASE_URL: "https://smriticare-api.duckdns.org" }));
 
-import { AuthRequestError, patientLogin } from "../auth";
+import { AuthRequestError, medicalApi, patientLogin } from "../auth";
 
 const mockFetch = jest.fn();
 const originalFetch = global.fetch;
@@ -74,6 +74,40 @@ describe("mobile authentication requests", () => {
 
     await expect(patientLogin("patient@example.test", "test-password"))
       .rejects.toMatchObject({ code: "NETWORK", status: 0 });
+  });
+
+  it.each([
+    [403, "FORBIDDEN", "You do not have permission"],
+    [404, "NOT_FOUND", "could not be found"],
+    [413, "PAYLOAD_TOO_LARGE", "exceeds the server's allowed request size"],
+    [415, "UNSUPPORTED_MEDIA_TYPE", "not supported"],
+    [500, "SERVER", "could not complete this request"],
+  ])("maps upload HTTP %i to a useful non-authentication error", async (status, code, message) => {
+    mockGetToken.mockResolvedValue("session-token");
+    mockFetch.mockResolvedValue({ ok: false, status, headers: { get: (name: string) => name === "content-type" ? "text/html" : null }, text: async () => "<html>proxy error</html>" });
+    const file = { uri: "file:///private/test.pdf", name: "test.pdf", type: "application/pdf" };
+    await expect(medicalApi.uploadDocument("session-token", { file, title: "Test", documentType: "Prescription" }))
+      .rejects.toMatchObject({ code, status, message: expect.stringContaining(message), diagnostics: expect.objectContaining({ method: "POST", endpoint: "/api/medical/documents/upload", responseContentType: "text/html", responseBody: "[non-JSON response body omitted]" }) });
+  });
+
+  it("rejects a missing medical token before making a network request", async () => {
+    const before = mockFetch.mock.calls.length;
+    await expect(medicalApi.listDocuments(""))
+      .rejects.toMatchObject({ code: "UNAUTHORIZED", status: 401 });
+    expect(mockFetch).toHaveBeenCalledTimes(before);
+  });
+
+  it("keeps the medical upload route and bearer token while leaving multipart headers to fetch", async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 201, json: async () => ({ success: true, document: { id: "doc-1" } }) });
+    await medicalApi.uploadDocument("session-token", {
+      file: { uri: "file:///private/test.pdf", name: "test.pdf", type: "application/pdf" },
+      title: "Test", documentType: "Prescription",
+    });
+    const [url, options] = mockFetch.mock.calls.at(-1) as [string, RequestInit];
+    expect(url).toMatch(/\/api\/medical\/documents\/upload$/);
+    expect(options.method).toBe("POST");
+    expect(Object.entries(options.headers as Record<string, string>).find(([key]) => key.toLowerCase() === "authorization")?.[1]).toBe("Bearer session-token");
+    expect(Object.keys(options.headers as object).some((key) => key.toLowerCase() === "content-type" || key.toLowerCase() === "content-length")).toBe(false);
   });
 
   it("identifies the configured 15-second request timeout", async () => {

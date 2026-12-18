@@ -85,31 +85,25 @@ export async function recordGameResult(
   userId: string,
   data: SubmitGameResultInput
 ) {
+  if (data.id) {
+    const existing = await prisma.gameResult.findUnique({ where: { id: data.id } });
+    if (existing) {
+      if (existing.userId !== userId) throw new Error("Game result belongs to another account.");
+      // A stable client ID makes retrying an upload idempotent. The server's
+      // first persisted score remains authoritative and cannot be overwritten.
+      return existing;
+    }
+  }
+
   const gameIdentifier = data.gameId || data.gameName || "guess-food";
   const game = await getOrCreateGame(gameIdentifier);
 
   const playedAt = data.playedAt ? new Date(data.playedAt) : new Date();
 
-  let result;
-  if (data.id) {
-    result = await prisma.gameResult.upsert({
-      where: { id: data.id },
-      update: {
-        score: data.score,
-        duration: data.duration ?? null,
-      },
-      create: {
-        id: data.id,
-        userId,
-        gameId: game.id,
-        score: data.score,
-        duration: data.duration ?? null,
-        playedAt,
-      },
-    });
-  } else {
-    result = await prisma.gameResult.create({
+  try {
+    return await prisma.gameResult.create({
       data: {
+        ...(data.id ? { id: data.id } : {}),
         userId,
         gameId: game.id,
         score: data.score,
@@ -117,9 +111,18 @@ export async function recordGameResult(
         playedAt,
       },
     });
+  } catch (error) {
+    // Two retries can race between the ownership lookup and insert. Re-read
+    // the winner and treat only the same owner's stable ID as a duplicate.
+    if (data.id) {
+      const existing = await prisma.gameResult.findUnique({ where: { id: data.id } });
+      if (existing) {
+        if (existing.userId !== userId) throw new Error("Game result belongs to another account.");
+        return existing;
+      }
+    }
+    throw error;
   }
-
-  return result;
 }
 
 /**
@@ -129,42 +132,38 @@ export async function recordCognitiveScore(
   userId: string,
   data: SubmitCognitiveScoreInput
 ) {
-  const recordedAt = data.recordedAt ? new Date(data.recordedAt) : new Date();
-
-  let scoreRecord;
   if (data.id) {
-    scoreRecord = await prisma.cognitiveScore.upsert({
-      where: { id: data.id },
-      update: {
-        score: data.score,
-        memory: data.memory ?? null,
-        attention: data.attention ?? null,
-        reaction: data.reaction ?? null,
-      },
-      create: {
-        id: data.id,
-        userId,
-        score: data.score,
-        memory: data.memory ?? null,
-        attention: data.attention ?? null,
-        reaction: data.reaction ?? null,
-        recordedAt,
-      },
-    });
-  } else {
-    scoreRecord = await prisma.cognitiveScore.create({
-      data: {
-        userId,
-        score: data.score,
-        memory: data.memory ?? null,
-        attention: data.attention ?? null,
-        reaction: data.reaction ?? null,
-        recordedAt,
-      },
-    });
+    const existing = await prisma.cognitiveScore.findUnique({ where: { id: data.id } });
+    if (existing) {
+      if (existing.userId !== userId) throw new Error("Cognitive score belongs to another account.");
+      return existing;
+    }
   }
 
-  return scoreRecord;
+  const recordedAt = data.recordedAt ? new Date(data.recordedAt) : new Date();
+
+  try {
+    return await prisma.cognitiveScore.create({
+      data: {
+        ...(data.id ? { id: data.id } : {}),
+        userId,
+        score: data.score,
+        memory: data.memory ?? null,
+        attention: data.attention ?? null,
+        reaction: data.reaction ?? null,
+        recordedAt,
+      },
+    });
+  } catch (error) {
+    if (data.id) {
+      const existing = await prisma.cognitiveScore.findUnique({ where: { id: data.id } });
+      if (existing) {
+        if (existing.userId !== userId) throw new Error("Cognitive score belongs to another account.");
+        return existing;
+      }
+    }
+    throw error;
+  }
 }
 
 /**

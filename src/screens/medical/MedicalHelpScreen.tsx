@@ -16,7 +16,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { getToken, medicalApi, type MobileMedicalDocumentUpload } from "../../services/auth";
+import { AuthRequestError, getToken, medicalApi, type MobileMedicalDocumentUpload } from "../../services/auth";
 import type { MedicalDocument, MedicalPermissionUpdate } from "../../../web/src/api/types";
 import { validateMedicalDocumentFile, type MedicalPickerFile } from "./medicalDocumentValidation";
 import Ionicons from "react-native-vector-icons/Ionicons";
@@ -99,7 +99,22 @@ export default function MedicalHelpScreen({ onBack, onAppointments, onMedicalAcc
       const token = await getToken(); if (!token) throw new Error("Please sign in again before uploading.");
       const input: MobileMedicalDocumentUpload = { patientId: isCaregiver ? patientId : undefined, file: { uri: selected.uri, name: selected.name, type: selected.type }, title: form.title.trim(), documentType: form.documentType, doctorName: form.doctorName.trim() || undefined, hospitalName: form.hospitalName.trim() || undefined, documentDate: form.documentDate.trim() || undefined, notes: form.notes.trim() || undefined };
       await medicalApi.uploadDocument(token, input); setFormOpen(false); setSelected(null); setForm(emptyForm); Alert.alert("Document uploaded", "Your medical document was saved securely."); await load(true);
-    } catch (e) { Alert.alert("Upload failed", message(e, "The document could not be uploaded. Your details are still here; please retry.")); }
+    } catch (e) {
+      if (e instanceof AuthRequestError) {
+        console.warn("[MedicalUpload] Request failed", {
+          status: e.status,
+          method: e.diagnostics?.method || "POST",
+          endpoint: e.diagnostics?.endpoint || "/api/medical/documents/upload",
+          responseContentType: e.diagnostics?.responseContentType,
+          responseSource: e.diagnostics?.responseSource,
+          responseBody: e.diagnostics?.responseBody,
+          fileSize: selected.size,
+          mimeType: selected.type,
+          errorCode: e.code,
+        });
+      }
+      Alert.alert("Upload failed", message(e, "The document could not be uploaded. Your details are still here; please retry."));
+    }
     finally { setSaving(false); }
   };
 

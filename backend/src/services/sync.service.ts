@@ -61,28 +61,24 @@ export async function processSyncPush(
       switch (item.entityType) {
         case "GAME_RESULT": {
           const exists = await assertRecordOwner(prisma.gameResult, item.entityId, userId, "game result");
-          const gameId = payload.gameId || payload.gameName || "guess-food";
-          const game = await gameService.getOrCreateGame(gameId);
-          const playedAt = payload.playedAt ? new Date(payload.playedAt) : new Date();
-
-          const record = exists
-            ? await prisma.gameResult.update({
-            where: { id: item.entityId },
-            data: {
-              score: payload.score,
-              duration: payload.duration ?? null,
-            },
-          })
-            : await prisma.gameResult.create({
-            data: {
-              id: item.entityId,
-              userId,
-              gameId: game.id,
-              score: payload.score,
-              duration: payload.duration ?? null,
-              playedAt,
-            },
-          });
+          if (item.operation !== "CREATE") {
+            throw new Error("Game results are immutable and only support idempotent creation.");
+          }
+          let record;
+          if (exists) {
+            const existing = await prisma.gameResult.findUnique({ where: { id: item.entityId } });
+            if (!existing) throw new Error("Game result could not be loaded for synchronization.");
+            record = existing;
+          } else {
+            record = await gameService.recordGameResult(userId, {
+                id: item.entityId,
+                gameId: payload.gameId,
+                gameName: payload.gameName,
+                score: payload.score,
+                duration: payload.duration ?? null,
+                playedAt: payload.playedAt,
+              });
+          }
 
           results.push({
             id: item.id,
@@ -96,29 +92,24 @@ export async function processSyncPush(
 
         case "COGNITIVE_SCORE": {
           const exists = await assertRecordOwner(prisma.cognitiveScore, item.entityId, userId, "cognitive score");
-          const recordedAt = payload.recordedAt ? new Date(payload.recordedAt) : new Date();
-
-          const record = exists
-            ? await prisma.cognitiveScore.update({
-            where: { id: item.entityId },
-            data: {
-              score: payload.score,
-              memory: payload.memory ?? null,
-              attention: payload.attention ?? null,
-              reaction: payload.reaction ?? null,
-            },
-          })
-            : await prisma.cognitiveScore.create({
-            data: {
-              id: item.entityId,
-              userId,
-              score: payload.score,
-              memory: payload.memory ?? null,
-              attention: payload.attention ?? null,
-              reaction: payload.reaction ?? null,
-              recordedAt,
-            },
-          });
+          if (item.operation !== "CREATE") {
+            throw new Error("Cognitive scores are immutable and only support idempotent creation.");
+          }
+          let record;
+          if (exists) {
+            const existing = await prisma.cognitiveScore.findUnique({ where: { id: item.entityId } });
+            if (!existing) throw new Error("Cognitive score could not be loaded for synchronization.");
+            record = existing;
+          } else {
+            record = await gameService.recordCognitiveScore(userId, {
+                id: item.entityId,
+                score: payload.score,
+                memory: payload.memory ?? null,
+                attention: payload.attention ?? null,
+                reaction: payload.reaction ?? null,
+                recordedAt: payload.recordedAt,
+              });
+          }
 
           results.push({
             id: item.id,

@@ -61,6 +61,8 @@ ios/*.xcworkspace/xcuserdata/
 *.sql
 !backend/prisma/migrations-mariadb/**/*.sql
 !backend/prisma/migrations-postgresql/**/*.sql
+!SMRITICARE_PRODUCTION_DATABASE_PREFLIGHT.sql
+!SMRITICARE_MEDICAL_HELP_PRODUCTION_MIGRATION.sql
 
 # Local/editor backup files
 *.bak
