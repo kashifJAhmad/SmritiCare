@@ -2,7 +2,7 @@
 
 ## APK
 
-Download [SmritiCare_Latest_Release.apk](./SmritiCare_Latest_Release.apk) to your Android phone. This release is version **1.3** (version code **4**) for package `com.kashif00.SmritiCare`.
+Download [SmritiCare_MedicalUpload_Fix_20261218.apk](./release-artifacts/SmritiCare_MedicalUpload_Fix_20261218.apk) to your Android phone. This release is version **1.5.1** (version code **7**) for package `com.kashif00.SmritiCare`.
 
 ## Update an existing installation
 
@@ -24,7 +24,7 @@ If Android reports that the app cannot be installed, stop and keep the old app i
 
 ## Check the installed version
 
-Open **Settings → Apps → SmritiCare → App details**. Android may show the version near the bottom of that screen. The release in this guide is **1.3**.
+Open **Settings → Apps → SmritiCare → App details**. Android may show the version near the bottom of that screen. The release in this guide is **1.5.1**.
 
 ## Troubleshooting
 

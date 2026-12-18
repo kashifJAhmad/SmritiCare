@@ -796,7 +796,7 @@ export default function ProfileScreen({
     return networkMonitor.subscribe((online) => {
       if (online) void flushPendingLocations().then(setPendingLocationCount).catch(() => undefined);
     });
-  }, [profile?.gpsSharing]);
+  }, [profile, profile?.gpsSharing]);
 
   const initials = useMemo(
     () =>

@@ -16,7 +16,7 @@
 ## New release APK
 
 - Build: `gradlew.bat clean assembleRelease` — **BUILD SUCCESSFUL**.
-- APK: `SmritiCare_Latest_Release.apk` at the project root.
+- APK: `release-archive/v1.3/SmritiCare_v1.3_Release.apk`.
 - Size: 75,549,868 bytes (about 72.0 MiB / 75.5 MB).
 - Package: `com.kashif00.SmritiCare`.
 - Version: `1.3`, code `4` (previous inspected version: `1.2`, code `3`).
@@ -30,3 +30,8 @@
 - No Android device was available to ADB, so installing over an existing device installation was not tested.
 - Gradle/native dependency deprecation warnings appeared; the build completed successfully.
 - Backend changes from this work have not been deployed to EC2.
+
+
+## Repository archive update
+
+The v1.3 APK described in this historical signing report is now stored at `release-archive/v1.3/SmritiCare_v1.3_Release.apk`; its checksum is unchanged.

@@ -20,7 +20,7 @@ Updated: 2026-12-18
 
 - Gradle task: `:app:assembleRelease` with a temporary init script that set a unique output filename. The temporary script was removed after the build.
 - Result: **BUILD SUCCESSFUL**.
-- APK: `release-artifacts/SmritiCare_MedicalHelp_Signed_20261218.apk`
+- APK: `release-archive/v1.5.1/SmritiCare_MedicalHelp_Signed_20261218.apk`
 - Size: 75,705,664 bytes.
 - SHA-256: `55C6F3744B5A406B93B0B4000773D6B4BAC4FBF3D3660A862A4E233C9EA14433`
 - `apksigner verify --verbose --print-certs`: passed; one signer; certificate DN and SHA-256 match the installed app.
@@ -60,3 +60,8 @@ The `-r` option requests replacement/update of the existing package and preserve
 ## Full-app validation note
 
 The web TypeScript check and production build were also run to satisfy the earlier full-app test request. They produced or refreshed ignored generated files under `web/dist`; these build outputs are not included in the commit. No web source, API, route, style, or package configuration was edited for the signing fix. Existing web source changes already present in the working tree were included in the requested local commit.
+
+
+## Repository archive update
+
+The APK was moved without modification during the repository cleanup to `release-archive/v1.5.1/SmritiCare_MedicalHelp_Signed_20261218.apk`. Its SHA-256 remains `55C6F3744B5A406B93B0B4000773D6B4BAC4FBF3D3660A862A4E233C9EA14433`. The user-reported installed artifact remains at `release-artifacts/SmritiCare_MedicalUpload_Fix_20261218.apk`.

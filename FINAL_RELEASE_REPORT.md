@@ -7,7 +7,7 @@
 
 ## Release artifact
 
-- [Download the signed APK](./SmritiCare_Latest_Release.apk) — 75,549,868 bytes (about 72.0 MiB / 75.5 MB).
+- [Download the signed APK](./release-archive/v1.3/SmritiCare_v1.3_Release.apk) — 75,549,868 bytes (about 72.0 MiB / 75.5 MB).
 - APK Signature Scheme v2 verification passed.
 - The certificate matches the previous inspected v1.2 APK and the existing `smriticare-upload` key: `09161006f60ce63e6d67c56e7d8f778a2d8a54501cf0a08489053e2ed067468c`.
 - Package ID is unchanged and the version code increased from 3 to 4. It meets Android's signing and version requirements for an in-place update. An actual device install was not performed.

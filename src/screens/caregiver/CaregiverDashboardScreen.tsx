@@ -1286,7 +1286,7 @@ function PatientCard({
         setLocationLoading(false);
       }
     },
-    [patient.id, loadLocationHistory]
+    [patient.id]
   );
 
   useEffect(() => {
