@@ -2,7 +2,7 @@
 
 ## APK
 
-Download [SmritiCare_MedicalUpload_Fix_20261218.apk](./release-artifacts/SmritiCare_MedicalUpload_Fix_20261218.apk) to your Android phone. This release is version **1.5.1** (version code **7**) for package `com.kashif00.SmritiCare`.
+Obtain the current signed release APK from the project maintainer; APK binaries are kept out of GitHub. The known release is version **1.5.1** (version code **7**) for package `com.kashif00.SmritiCare`.
 
 ## Update an existing installation
 

@@ -1,9 +1,9 @@
-# SmritiCare Google Play Release Guide (Phase 9)
+# SmritiCare Google Play Release Guide
 
 ## 1. Application Identity
 - **App Name:** `SmritiCare`
 - **Package ID:** `com.kashif00.SmritiCare`
-- **Version Code / Name:** Configured in `android/app/build.gradle` (`versionCode 1`, `versionName "1.0"`).
+- **Version Code / Name:** Set in `android/app/build.gradle`. The verified existing release baseline is version `1.5.1` / code `7`; increment the code for an in-place app update.
 
 ## 2. Release Signing
 `android/app/build.gradle` is configured to read signing credentials from Gradle properties (`MYAPP_UPLOAD_STORE_FILE`, `MYAPP_UPLOAD_STORE_PASSWORD`, `MYAPP_UPLOAD_KEY_ALIAS`, `MYAPP_UPLOAD_KEY_PASSWORD`) without committing secrets to git.

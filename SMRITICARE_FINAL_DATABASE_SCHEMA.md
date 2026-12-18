@@ -1,6 +1,6 @@
 # SmritiCare Final Database Schema
 
-This document describes `backend/prisma/schema.prisma` after the local audit changes. The production migration sequence was applied and catalog-verified through Supabase MCP on 2026-12-18; see [the database rebuild report](./SMRITICARE_DATABASE_REBUILD_REPORT.md) for verification evidence and limits.
+This document describes `backend/prisma/schema.prisma` after the local audit changes. The production migration sequence was applied and catalog-verified through Supabase MCP on 2026-12-18; see [the production migration report](./SMRITICARE_PRODUCTION_MIGRATION_REPORT.md) for verification evidence and limits.
 
 ## Tables and principal columns
 

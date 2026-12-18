@@ -1,14 +1,8 @@
 # Android device and ADB setup guide
 
-## Current diagnostic findings
+## Check the current device state
 
-- Android SDK is installed under `%LOCALAPPDATA%\Android\Sdk`.
-- `ANDROID_HOME` points to that SDK. `ANDROID_SDK_ROOT` is currently empty.
-- `platform-tools\adb.exe` exists on `PATH`; installed ADB reports version `1.0.41`, platform-tools build `37.0.1-15733141`.
-- In the restricted local command session, ADB reported that its server could not be reached. Starting the server with local-device access succeeded and `adb devices -l` returned an empty device list.
-- No Android/ADB device entry was confirmed. A Windows CIM device query was denied, so the OEM USB driver state could not be inspected from this session.
-
-**Result:** The SDK and ADB executable are present. The initial failure was a local ADB server access/startup issue in the restricted command context, and the successful device listing showed no connected/authorized phone. Physical-device verification has not occurred.
+ADB availability and phone authorization depend on the current Windows session. Run `adb devices -l` and continue only when the device state is `device`. Do not treat an earlier session's result as current physical-device verification.
 
 ## PowerShell setup
 
@@ -35,7 +29,7 @@ adb start-server
 adb devices -l
 ```
 
-The earlier restricted shell could not communicate with the local ADB server; running `adb start-server` with local device access fixed that daemon startup. Do not repeatedly kill a healthy ADB server if other Android Studio work is using it.
+Do not repeatedly kill a healthy ADB server if Android Studio or another tool is using it.
 
 ## Phone setup
 

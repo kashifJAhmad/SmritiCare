@@ -390,7 +390,7 @@ The repository has automated tests in backend/tests and focused mobile Jest test
 - Private storage service behavior using mocked AWS SDK calls.
 - Memory media deletion and profile-image upload recovery.
 
-These suites provide local regression evidence. Mocked S3 tests do not perform a real AWS upload, and unit tests do not establish production database, physical-device, or caregiver-to-patient end-to-end verification. Check the staging and device reports before relying on those environments.
+These suites provide local regression evidence. Mocked S3 tests do not perform a real AWS upload, and unit tests do not establish production database, physical-device, or caregiver-to-patient end-to-end verification. Use `STAGING_VERIFICATION_CHECKLIST.md` for isolated staging checks and the installation guide for device setup.
 
 ## Screenshots and assets
 
