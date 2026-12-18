@@ -78,7 +78,7 @@ describe("mobile authentication requests", () => {
 
   it.each([
     [403, "FORBIDDEN", "You do not have permission"],
-    [404, "NOT_FOUND", "could not be found"],
+    [404, "NOT_FOUND", "API route or record (404)"],
     [413, "PAYLOAD_TOO_LARGE", "exceeds the server's allowed request size"],
     [415, "UNSUPPORTED_MEDIA_TYPE", "not supported"],
     [500, "SERVER", "could not complete this request"],

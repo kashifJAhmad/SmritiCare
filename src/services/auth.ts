@@ -196,7 +196,7 @@ async function request(
 
         const httpErrors: Partial<Record<number, { code: AuthRequestErrorCode; message: string }>> = {
             403: { code: "FORBIDDEN", message: "You do not have permission to complete this action." },
-            404: { code: "NOT_FOUND", message: "This SmritiCare service or item could not be found. Please update the app or contact support." },
+            404: { code: "NOT_FOUND", message: "The server could not find this API route or record (404). If this continues, contact SmritiCare support." },
             413: { code: "PAYLOAD_TOO_LARGE", message: "This document upload exceeds the server's allowed request size. Choose a smaller file or contact support." },
             415: { code: "UNSUPPORTED_MEDIA_TYPE", message: "This file type is not supported. Choose a PDF, JPEG, or PNG file." },
         };

@@ -144,6 +144,12 @@ export async function uploadMedicalDocumentObject(key: string, body: Buffer, con
   await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: contentType }));
 }
 
+/** Delete only the unique, patient-scoped key created for a medical upload. */
+export async function deleteMedicalDocumentObject(key: string, patientId: string): Promise<void> {
+  if (!isOwnedMedicalDocumentObjectKey(key, patientId)) throw new Error("Invalid medical document storage key.");
+  await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
+}
+
 export async function resolveMedicalDocument(key: string, patientId: string): Promise<string> {
   if (!isOwnedMedicalDocumentObjectKey(key, patientId)) throw new Error("Invalid medical document reference.");
   return getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: 120 });
