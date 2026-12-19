@@ -31,7 +31,6 @@ SmritiCare is a supportive platform for people experiencing memory difficulties 
         width="240"
       />
     </td>
-
     <td width="10%">&nbsp;</td>
 
     <td width="45%" align="center" valign="top">
