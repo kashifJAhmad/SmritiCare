@@ -1,34 +1,14 @@
-<h2 align="center">📱 Application Screenshots</h2>
-
-<table>
-  <tr>
-    <th align="center" width="50%">Patient Home Page</th>
-    <th align="center" width="50%">Caregiver Home Page</th>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/screenshots/patient-home.jpg"
-           alt="SmritiCare Patient Home"
-           width="280">
-    </td>
-    <td align="center">
-      <img src="docs/screenshots/caregiver-dashboard.webp"
-           alt="SmritiCare Caregiver Home"
-           width="280">
-    </td>
-  </tr>
-</table>
-
-<br>
-
-<h2 align="center">🏗️ SmritiCare Architecture & Application Flow</h2>
-
 <p align="center">
-  <img src="docs/screenshots/kashifJAhmad-SmritiCare-diagram%20(1).png"
-       alt="SmritiCare Architecture and Application Flow"
-       width="100%">
+  <img
+    src="docs/screenshots/caregiver-dashboard.webp"
+    alt="SmritiCare Caregiver Dashboard showing connected patients and location history"
+    width="320"
+  />
 </p>
 
+<p align="center">
+  <em>SmritiCare — Caregiver Dashboard (Android)</em>
+</p>
 ---
 
 
