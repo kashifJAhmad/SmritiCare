@@ -1,12 +1,5 @@
-# 🧠 SmritiCare
+#                              🧠 SmritiCare
 
-[![React Native](https://img.shields.io/badge/React%20Native-0.86.3-61DAFB.svg)](https://reactnative.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8%2B-3178C6.svg)](https://www.typescriptlang.org/)
-[![Node.js & Express](https://img.shields.io/badge/Backend-Express%205%20%7C%20Node.js-green.svg)](https://expressjs.com/)
-[![Prisma ORM](https://img.shields.io/badge/ORM-Prisma%207-2D3748.svg)](https://www.prisma.io/)
-[![Database](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-3FCF8E.svg)](https://supabase.com/database)
-
-## 🏗️ System Architecture
 <div align="center">
   <img src="assets/images/logo.png" alt="SmritiCare logo" width="150" />
   <h1>SmritiCare</h1>
@@ -37,7 +30,7 @@ SmritiCare is a supportive platform for people experiencing memory difficulties 
         alt="SmritiCare Patient Home"
         width="280"
       />
-    </td>
+    </td><br>
     <td align="center" width="50%">
       <strong>Caregiver Home Page</strong><br><br>
       <img
@@ -57,7 +50,7 @@ SmritiCare is a supportive platform for people experiencing memory difficulties 
   <img
     src="docs/screenshots/kashifJAhmad-SmritiCare-diagram%20(1).png"
     alt="SmritiCare System Architecture and Application Flow"
-    width="100%"
+    width="60%"
   />
 </p>
 
