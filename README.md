@@ -1,34 +1,33 @@
-\<div align="center">
-&#x20; \<img src="assets/images/logo.png" alt="SmritiCare logo" width="150" />
-&#x20; \<h1>SmritiCare\</h1>
-&#x20; \<p>\<strong>Memory support and caregiver coordination, built around privacy and patient choice.\</strong>\</p>
-&#x20; \<p>
-&#x20;   \<a href="[https://github.com/kashifJAhmad/SmritiCare](https://github.com/kashifJAhmad/SmritiCare)">\<img src="[https://img.shields.io/badge/React%20Native-0.86.3-61DAFB?logo=react&logoColor=white](https://img.shields.io/badge/React%20Native-0.86.3-61DAFB?logo=react\&logoColor=white)" alt="React Native 0.86.3">\</a>
-&#x20;   \<a href="[https://www.typescriptlang.org/](https://www.typescriptlang.org/)">\<img src="[https://img.shields.io/badge/TypeScript-5.8%2B-3178C6?logo=typescript&logoColor=white](https://img.shields.io/badge/TypeScript-5.8%2B-3178C6?logo=typescript\&logoColor=white)" alt="TypeScript">\</a>
-&#x20;   \<a href="[https://expressjs.com/](https://expressjs.com/)">\<img src="[https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white](https://img.shields.io/badge/Express-5-000000?logo=express\&logoColor=white)" alt="Express 5">\</a>
-&#x20;   \<a href="[https://www.prisma.io/](https://www.prisma.io/)">\<img src="[https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma\&logoColor=white)" alt="Prisma 7">\</a>
-&#x20;   \<a href="[https://supabase.com/database](https://supabase.com/database)">\<img src="[https://img.shields.io/badge/PostgreSQL-Supabase-3FCF8E?logo=supabase&logoColor=white](https://img.shields.io/badge/PostgreSQL-Supabase-3FCF8E?logo=supabase\&logoColor=white)" alt="Supabase PostgreSQL">\</a>
-&#x20;   \<a href="LICENSE">\<img src="[https://img.shields.io/badge/License-MIT-blue.svg](https://img.shields.io/badge/License-MIT-blue.svg)" alt="MIT License">\</a>
-&#x20; \</p>
-\</div>
+<h2 align="center">📱 Application Screenshots</h2>
 
-SmritiCare is a supportive platform for people experiencing memory difficulties and the people they trust to help care for them. The repository contains an Android application, a browser-based web application, and a shared Express API backed by PostgreSQL. It brings personal memories, everyday routines, caregiver coordination, and selected medical records into one application.
+<table>
+  <tr>
+    <th align="center" width="50%">Patient Home Page</th>
+    <th align="center" width="50%">Caregiver Home Page</th>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/patient-home.jpg"
+           alt="SmritiCare Patient Home"
+           width="280">
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/caregiver-dashboard.webp"
+           alt="SmritiCare Caregiver Home"
+           width="280">
+    </td>
+  </tr>
+</table>
 
-> **Care note:** SmritiCare is an assistance and organization tool. It is not a medical device and does not diagnose, treat, or replace professional medical advice.
+<br>
 
-\<h2 align="center">📱 Application Screenshots\</h2>
+<h2 align="center">🏗️ SmritiCare Architecture & Application Flow</h2>
 
-\<table>   \<tr>     \<th width="50%" align="center">Patient Home Page\</th>     \<th width="50%" align="center">Caregiver Home Page\</th>   \</tr>   \<tr>     \<td align="center" valign="top">       \<img src="docs/screenshots/patient-home.jpg"            alt="SmritiCare Patient Home Page"            width="280" />     \</td>     \<td align="center" valign="top">       \<img src="docs/screenshots/caregiver-dashboard.webp"            alt="SmritiCare Caregiver Home Page"            width="280" />     \</td>   \</tr> \</table>
-
-\<h2 align="center">🏗️ SmritiCare Architecture & Application Flow\</h2>
-
-\<p align="center">
-&#x20; \<img
-&#x20;   src="docs/screenshots/kashifJAhmad-SmritiCare-diagram%20(1).png"
-&#x20;   alt="SmritiCare System Architecture and Application Flow Diagram"
-&#x20;   width="100%"
-&#x20; />
-\</p>
+<p align="center">
+  <img src="docs/screenshots/kashifJAhmad-SmritiCare-diagram%20(1).png"
+       alt="SmritiCare Architecture and Application Flow"
+       width="100%">
+</p>
 
 ---
 
