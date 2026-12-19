@@ -15,6 +15,17 @@
 SmritiCare is a supportive platform for people experiencing memory difficulties and the people they trust to help care for them. The repository contains an Android application, a browser-based web application, and a shared Express API backed by PostgreSQL. It brings personal memories, everyday routines, caregiver coordination, and selected medical records into one application.
 
 > **Care note:** SmritiCare is an assistance and organization tool. It is not a medical device and does not diagnose, treat, or replace professional medical advice.
+<p align="center">
+  <img
+    src="docs/screenshots/caregiver-dashboard.webp"
+    alt="SmritiCare Caregiver Dashboard showing connected patients and location history"
+    width="320"
+  />
+</p>
+
+<p align="center">
+  <em>SmritiCare — Caregiver Dashboard (Android)</em>
+</p>
 
 ## Contents
 
