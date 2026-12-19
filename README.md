@@ -1,4 +1,3 @@
-=======
 # 🧠 SmritiCare
 
 [![React Native](https://img.shields.io/badge/React%20Native-0.86.3-61DAFB.svg)](https://reactnative.dev/)
@@ -7,32 +6,50 @@
 [![Prisma ORM](https://img.shields.io/badge/ORM-Prisma%207-2D3748.svg)](https://www.prisma.io/)
 [![Database](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-3FCF8E.svg)](https://supabase.com/database)
 
-**SmritiCare** is a mobile cognitive-care and memory-support platform engineered to support individuals experiencing cognitive decline, dementia, or Alzheimer's disease, alongside their family members and professional caregivers. Built with an **offline-first** architecture, culturally resonant cognitive stimulation games, voice assistance, emergency distress triggers, and synchronized caregiver monitoring, SmritiCare is designed to support continuity of care even in remote and low-connectivity environments.
+## 🏗️ System Architecture
+<div align="center">
+  <img src="assets/images/logo.png" alt="SmritiCare logo" width="150" />
+  <h1>SmritiCare</h1>
+  <p><strong>Memory support and caregiver coordination, built around privacy and patient choice.</strong></p>
+  <p>
+    <a href="https://github.com/kashifJAhmad/SmritiCare"><img src="https://img.shields.io/badge/React%20Native-0.86.3-61DAFB?logo=react&logoColor=white" alt="React Native 0.86.3"></a>
+    <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.8%2B-3178C6?logo=typescript&logoColor=white" alt="TypeScript"></a>
+    <a href="https://expressjs.com/"><img src="https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white" alt="Express 5"></a>
+    <a href="https://www.prisma.io/"><img src="https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white" alt="Prisma 7"></a>
+    <a href="https://supabase.com/database"><img src="https://img.shields.io/badge/PostgreSQL-Supabase-3FCF8E?logo=supabase&logoColor=white" alt="Supabase PostgreSQL"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
+  </p>
+</div>
+
+SmritiCare is a supportive platform for people experiencing memory difficulties and the people they trust to help care for them. The repository contains an Android application, a browser-based web application, and a shared Express API backed by PostgreSQL. It brings personal memories, everyday routines, caregiver coordination, and selected medical records into one application.
 
 > **Care note:** SmritiCare is an assistance and organization tool. It is not a medical device and does not diagnose, treat, or replace professional medical advice.
-
 ---
 
 ## 📱 Application Screenshots
 
->>>>>>> 79a4e1c (docs: update SmritiCare README and team information)
-<p align="center">
-  <img src="docs/screenshots/patient-home.jpg" alt="SmritiCare Patient Home Page" width="320" />
-</p>
+<table width="100%">
+  <tr>
+    <td align="center" width="50%">
+      <strong>Patient Home Page</strong><br><br>
+      <img
+        src="docs/screenshots/patient-home.jpg"
+        alt="SmritiCare Patient Home"
+        width="280"
+      />
+    </td>
+    <td align="center" width="50%">
+      <strong>Caregiver Home Page</strong><br><br>
+      <img
+        src="docs/screenshots/caregiver-dashboard.webp"
+        alt="SmritiCare Caregiver Dashboard"
+        width="280"
+      />
+    </td>
+  </tr>
+</table>
 
-<p align="center">
-  <em>SmritiCare — Patient Home (Android)</em>
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/caregiver-dashboard.webp" alt="SmritiCare Caregiver Dashboard" width="320" />
-</p>
-
-<p align="center">
-  <em>SmritiCare — Caregiver Dashboard (Android)</em>
-</p>
 ---
-
 
 ## 🏗️ System Architecture
 
