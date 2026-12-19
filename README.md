@@ -21,27 +21,17 @@ SmritiCare is a supportive platform for people experiencing memory difficulties 
 
 ## 📱 Application Screenshots
 
-<table width="100%" border="0" cellpadding="0" cellspacing="0">
-  <tr>
-    <td width="45%" align="center" valign="top">
-      <strong>Patient Home Page</strong><br><br>
-      <img
-        src="docs/screenshots/patient-home.jpg"
-        alt="SmritiCare Patient Home Page"
-        width="240"
-      />
-    </td>
-    <td width="10%">&nbsp;</td>
-
-    <td width="45%" align="center" valign="top">
-      <strong>Caregiver Home Page</strong><br><br>
-      <img
-        src="docs/screenshots/caregiver-dashboard.webp"
-        alt="SmritiCare Caregiver Dashboard"
-        width="240"
-      />
-    </td>
-  </tr>
+<table align="center" width="100%" border="0" cellpadding="14" cellspacing="0">
+<tr>
+<td align="center" width="50%" valign="top">
+<strong>Patient Home Page</strong><br><br>
+<img src="docs/screenshots/patient-home.jpg" alt="SmritiCare Patient Home Page" width="240" />
+</td>
+<td align="center" width="50%" valign="top">
+<strong>Caregiver Home Page</strong><br><br>
+<img src="docs/screenshots/caregiver-dashboard.webp" alt="SmritiCare Caregiver Dashboard" width="240" />
+</td>
+</tr>
 </table>
 
 ---
