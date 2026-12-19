@@ -1,9 +1,23 @@
+=======
+# 🧠 SmritiCare
+
+[![React Native](https://img.shields.io/badge/React%20Native-0.86.3-61DAFB.svg)](https://reactnative.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8%2B-3178C6.svg)](https://www.typescriptlang.org/)
+[![Node.js & Express](https://img.shields.io/badge/Backend-Express%205%20%7C%20Node.js-green.svg)](https://expressjs.com/)
+[![Prisma ORM](https://img.shields.io/badge/ORM-Prisma%207-2D3748.svg)](https://www.prisma.io/)
+[![Database](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-3FCF8E.svg)](https://supabase.com/database)
+
+**SmritiCare** is a mobile cognitive-care and memory-support platform engineered to support individuals experiencing cognitive decline, dementia, or Alzheimer's disease, alongside their family members and professional caregivers. Built with an **offline-first** architecture, culturally resonant cognitive stimulation games, voice assistance, emergency distress triggers, and synchronized caregiver monitoring, SmritiCare is designed to support continuity of care even in remote and low-connectivity environments.
+
+> **Care note:** SmritiCare is an assistance and organization tool. It is not a medical device and does not diagnose, treat, or replace professional medical advice.
+
+---
+
+## 📱 Application Screenshots
+
+>>>>>>> 79a4e1c (docs: update SmritiCare README and team information)
 <p align="center">
-  <img
-    src="docs/screenshots/patient-home.jpg"
-    alt="SmritiCare Patient Home Page"
-    width="320"
-  />
+  <img src="docs/screenshots/patient-home.jpg" alt="SmritiCare Patient Home Page" width="320" />
 </p>
 
 <p align="center">
@@ -11,11 +25,7 @@
 </p>
 
 <p align="center">
-  <img
-    src="docs/screenshots/caregiver-dashboard.webp"
-    alt="SmritiCare Caregiver Dashboard showing connected patients and location history"
-    width="320"
-  />
+  <img src="docs/screenshots/caregiver-dashboard.webp" alt="SmritiCare Caregiver Dashboard" width="320" />
 </p>
 
 <p align="center">
@@ -24,8 +34,22 @@
 ---
 
 
+## 🏗️ System Architecture
+
+<p align="center">
+  <img
+    src="docs/screenshots/kashifJAhmad-SmritiCare-diagram%20(1).png"
+    alt="SmritiCare System Architecture and Application Flow"
+    width="100%"
+  />
+</p>
+
+---
+
 ## Contents
 
+- [Application Screenshots](#-application-screenshots)
+- [System Architecture](#-system-architecture)
 - [Vision](#vision)
 - [Features and implementation status](#features-and-implementation-status)
 - [Technology](#technology)
@@ -402,7 +426,7 @@ These suites provide local regression evidence. Mocked S3 tests do not perform a
 
 ## Screenshots and assets
 
-The repository contains application branding and launcher assets, including the logo above, icons, and splash artwork. It does not currently provide a curated set of product screenshots, so this README does not present concept images as live application screens.
+The patient and caregiver screenshots and system architecture image are shown near the top of this README. The repository also includes application icons, splash artwork, and other visual assets.
 
 ## Roadmap
 
@@ -438,5 +462,14 @@ The repository includes a **[LICENSE](LICENSE)** file containing the MIT License
 - **Repository:** [github.com/kashifJAhmad/SmritiCare](https://github.com/kashifJAhmad/SmritiCare)
 - **Owner profile:** [github.com/kashifJAhmad](https://github.com/kashifJAhmad)
 - **Production API origin:** configured in the mobile source and environment-specific web settings; do not infer service availability from the repository alone.
+
+### Team Matrix
+
+| Role | Name | GitHub |
+|---|---|---|
+| Project Leader | Ayesha Khan | [@Ayeshaskhan17](https://github.com/Ayeshaskhan17) |
+| Member 1 | Kashif Ahmad | [@kashifJAhmad](https://github.com/kashifJAhmad) |
+| Member 2 | Ziyauddin Kankurti | [@KankurtiMohammadZiyaouddin](https://github.com/KankurtiMohammadZiyaouddin) |
+| Member 3 | Ahtesham Khan | [@AhteshamKhan7](https://github.com/AhteshamKhan7) |
 
 SmritiCare is intended to support patient autonomy and caregiver coordination. Keep that purpose—and the sensitivity of the data—in mind when developing or operating the system.
