@@ -1,5 +1,17 @@
 <p align="center">
   <img
+    src="docs/screenshots/patient-home.jpg"
+    alt="SmritiCare Patient Home Page"
+    width="320"
+  />
+</p>
+
+<p align="center">
+  <em>SmritiCare — Patient Home (Android)</em>
+</p>
+
+<p align="center">
+  <img
     src="docs/screenshots/caregiver-dashboard.webp"
     alt="SmritiCare Caregiver Dashboard showing connected patients and location history"
     width="320"
