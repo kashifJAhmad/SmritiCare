@@ -513,7 +513,6 @@ For licensing permissions, commercial inquiries, or other authorized usage reque
 | **Repository Owner** | [@kashifJAhmad](https://github.com/kashifJAhmad) |
 | **Project Category** | Healthcare Technology · Memory Support · Caregiver Coordination |
 | **Platform** | Android Application · Web Application · REST API |
-| **License** | MIT |
 
 ### 👥 Team Matrix — Team MATRIX
 
@@ -522,9 +521,9 @@ We are **Team MATRIX**, a team working together to build SmritiCare with a share
 | Role | Team Member | GitHub Profile |
 |---|---|---|
 | 👑 Project Leader | **Ayesha Khan** | [@Ayeshaskhan17](https://github.com/Ayeshaskhan17) |
-| 💻 Team Member | **Kashif Ahmad** | [@kashifJAhmad](https://github.com/kashifJAhmad) |
-| 💻 Team Member | **Ziyauddin Kankurti** | [@KankurtiMohammadZiyaouddin](https://github.com/KankurtiMohammadZiyaouddin) |
 | 💻 Team Member | **Ahtesham Khan** | [@AhteshamKhan7](https://github.com/AhteshamKhan7) |
+| 💻 Team Member | **Ziyauddin Kankurti** | [@KankurtiMohammadZiyaouddin](https://github.com/KankurtiMohammadZiyaouddin) |
+| 💻 Team Member | **Kashif Ahmad** | [@kashifJAhmad](https://github.com/kashifJAhmad) |
 
 ### 🌟 Our Mission
 
