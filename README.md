@@ -432,14 +432,39 @@ The patient and caregiver screenshots and system architecture image are shown ne
 
 ## Roadmap
 
-The following are reasonable future improvements, not claims about existing functionality:
+The following roadmap outlines potential areas of future development for SmritiCare. These items represent planned improvements and areas for exploration; they should not be interpreted as claims that the functionality is currently implemented or available.
 
-- Add staging end-to-end tests for patient and caregiver workflows, including actual private-object upload and retrieval.
-- Continue improving secure token storage and session lifecycle controls on mobile and web.
-- Expand sync conflict resolution and coverage for currently online-only medical workflows.
-- Improve operational visibility for background location uploads, retries, and permission changes.
-- Add a documented, repeatable deployment and rollback pipeline with environment-specific approvals.
-- Consider optional AI or health-platform integrations only after product, consent, privacy, and regulatory review.
+### 1. Testing and Reliability
+- Introduce staging end-to-end tests covering complete patient and caregiver workflows, including authenticated access, private-object uploads, retrieval, and failure scenarios.
+- Expand automated regression testing to identify issues across mobile, web, backend, and database interactions.
+- Improve validation of synchronization behavior under unreliable network conditions and interrupted sessions.
+
+### 2. Security and Privacy
+- Continue strengthening secure token storage, authentication flows, and session lifecycle management across mobile and web platforms.
+- Review authorization boundaries and access controls for sensitive patient information and private medical documents.
+- Improve security testing and privacy safeguards as the application evolves.
+
+### 3. Data Synchronization and Offline Support
+- Expand synchronization coverage for medical workflows that currently depend on an active internet connection.
+- Improve conflict detection and resolution when patient or caregiver data is modified across multiple devices.
+- Strengthen retry handling and recovery mechanisms for interrupted synchronization operations.
+
+### 4. Background Operations and Observability
+- Improve operational visibility into background location uploads, synchronization tasks, retry attempts, and permission changes.
+- Introduce clearer diagnostic logs and error reporting to make production issues easier to investigate.
+- Strengthen monitoring of background processes while avoiding unnecessary collection or exposure of sensitive information.
+
+### 5. Deployment and Operations
+- Establish a documented and repeatable deployment pipeline for development, staging, and production environments.
+- Introduce environment-specific approvals, configuration validation, and release checks.
+- Document backup, recovery, and rollback procedures to support safer application updates.
+
+### 6. Responsible Integrations and Future Expansion
+- Explore optional AI-assisted capabilities and health-platform integrations where they provide meaningful value to patients and caregivers.
+- Evaluate proposed integrations through product, consent, privacy, security, and applicable regulatory reviews before implementation.
+- Prioritize transparency, user control, accessibility, and patient autonomy when considering new capabilities.
+
+**Roadmap principle:** SmritiCare's future development should prioritize patient safety, data privacy, reliability, accessibility, and caregiver coordination. New functionality should be introduced only when it can be implemented responsibly, tested adequately, and maintained reliably.
 
 ## ©️ Copyright & Proprietary Software
 
