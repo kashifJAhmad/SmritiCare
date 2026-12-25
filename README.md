@@ -458,20 +458,47 @@ For database work, include an additive migration where possible, review generate
 
 The repository includes a **[LICENSE](LICENSE)** file containing the MIT License terms. Its copyright notice currently names Expo; maintainers should confirm attribution and project licensing ownership before redistributing the project.
 
-## Project information
+## 📌 Project Information
 
-- **Project:** SmritiCare
-- **Repository:** [github.com/kashifJAhmad/SmritiCare](https://github.com/kashifJAhmad/SmritiCare)
-- **Owner profile:** [github.com/kashifJAhmad](https://github.com/kashifJAhmad)
-- **Production API origin:** configured in the mobile source and environment-specific web settings; do not infer service availability from the repository alone.
+| Detail | Information |
+|---|---|
+| **Project Name** | SmritiCare |
+| **Project Repository** | [SmritiCare](https://github.com/kashifJAhmad/SmritiCare) |
+| **Repository Owner** | [@kashifJAhmad](https://github.com/kashifJAhmad) |
+| **Project Category** | Healthcare Technology · Memory Support · Caregiver Coordination |
+| **Platform** | Android Application · Web Application · REST API |
+| **License** | MIT |
 
-### Team Matrix
+### 👥 Team Matrix — Team MATRIX
 
-| Role | Name | GitHub |
+We are **Team MATRIX**, a team working together to build SmritiCare with a shared vision of making memory support more accessible, improving caregiver coordination, and encouraging patient independence.
+
+| Role | Team Member | GitHub Profile |
 |---|---|---|
-| Project Leader | Ayesha Khan | [@Ayeshaskhan17](https://github.com/Ayeshaskhan17) |
-| Member 1 | Kashif Ahmad | [@kashifJAhmad](https://github.com/kashifJAhmad) |
-| Member 2 | Ziyauddin Kankurti | [@KankurtiMohammadZiyaouddin](https://github.com/KankurtiMohammadZiyaouddin) |
-| Member 3 | Ahtesham Khan | [@AhteshamKhan7](https://github.com/AhteshamKhan7) |
+| 👑 Project Leader | **Ayesha Khan** | [@Ayeshaskhan17](https://github.com/Ayeshaskhan17) |
+| 💻 Team Member | **Kashif Ahmad** | [@kashifJAhmad](https://github.com/kashifJAhmad) |
+| 💻 Team Member | **Ziyauddin Kankurti** | [@KankurtiMohammadZiyaouddin](https://github.com/KankurtiMohammadZiyaouddin) |
+| 💻 Team Member | **Ahtesham Khan** | [@AhteshamKhan7](https://github.com/AhteshamKhan7) |
 
-SmritiCare is intended to support patient autonomy and caregiver coordination. Keep that purpose—and the sensitivity of the data—in mind when developing or operating the system.
+### 🌟 Our Mission
+
+SmritiCare is more than a technology project. It represents our commitment to building a supportive digital environment where individuals experiencing memory difficulties can maintain greater independence while staying connected with the people they trust.
+
+Our focus is on:
+
+- **Patient Autonomy:** Keeping patients in control of their personal information and sharing preferences.
+- **Caregiver Coordination:** Helping trusted caregivers coordinate everyday support.
+- **Memory Preservation:** Providing a space for personal memories and meaningful moments.
+- **Privacy & Security:** Treating sensitive personal and medical information with care and responsibility.
+
+### 🤝 Contributors & Acknowledgements
+
+SmritiCare is built through teamwork, collaboration, and continuous improvement. We appreciate everyone who contributes to its development, documentation, testing, and maintenance.
+
+A special thanks to all Team MATRIX members for their efforts and collaboration in bringing this project forward.
+
+We welcome meaningful contributions that help improve SmritiCare.
+
+---
+
+> **Our Commitment:** SmritiCare is intended to support patient autonomy and caregiver coordination. Patient choice, informed consent, privacy, and responsible handling of sensitive information remain central to the project's development and operation.
