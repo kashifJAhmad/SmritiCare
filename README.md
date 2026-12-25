@@ -441,22 +441,43 @@ The following are reasonable future improvements, not claims about existing func
 - Add a documented, repeatable deployment and rollback pipeline with environment-specific approvals.
 - Consider optional AI or health-platform integrations only after product, consent, privacy, and regulatory review.
 
-## Contributing
+## ©️ Copyright & Proprietary Software
 
-Contributions are welcome through the repository workflow:
+**Copyright © 2026 SmritiCare Project Team. All Rights Reserved.**
 
-1. Fork the repository and create a focused branch from main.
-2. Keep changes scoped and preserve unrelated user work.
-3. Do not include credentials, real patient information, private documents, or production data.
-4. Add or update tests for behavior changes.
-5. Run the relevant TypeScript checks, builds, and test suites listed above.
-6. Open a pull request describing the change, test evidence, and any environment limitations.
+SmritiCare is proprietary software developed and maintained by the SmritiCare Project Team.
 
-For database work, include an additive migration where possible, review generated SQL, and test against an isolated database. Never reset or migrate production as part of an unreviewed contribution.
+Unless expressly authorized in writing by the applicable copyright holders, all rights to the software, source code, architecture, documentation, designs, and associated project materials are reserved.
 
-## License
+### 🔐 Usage Restrictions
 
-The repository includes a **[LICENSE](LICENSE)** file containing the MIT License terms. Its copyright notice currently names Expo; maintainers should confirm attribution and project licensing ownership before redistributing the project.
+No permission or license is granted, whether express or implied, to:
+
+- Copy, reproduce, or redistribute the software or substantial portions of its source code.
+- Modify, adapt, translate, or create derivative works.
+- Publish, sublicense, sell, rent, or commercially exploit the software.
+- Repackage, host, or distribute the software as an independent product.
+- Use project materials beyond the permissions expressly granted by the copyright holders.
+
+Any permitted use, modification, distribution, or other form of access must be supported by prior written authorization from the applicable copyright holders.
+
+### 🤝 Contributions & Ownership
+
+Contributions to SmritiCare are subject to the project's proprietary licensing terms and applicable agreements with the copyright holders.
+
+Submitting code, documentation, designs, or other materials does not automatically grant permission to use, distribute, sublicense, or commercially exploit SmritiCare.
+
+Contributors should ensure that submitted materials are original or appropriately authorized for inclusion in the project.
+
+### ⚖️ Legal Notice
+
+Unauthorized reproduction, modification, distribution, or commercial exploitation of SmritiCare is prohibited to the extent permitted by applicable law.
+
+All rights not expressly granted in writing are reserved by the applicable copyright holders.
+
+For licensing permissions, commercial inquiries, or other authorized usage requests, please contact the project owner or authorized maintainers.
+
+**SmritiCare — Built with purpose, protected by ownership, and driven by collaboration.**
 
 ## 📌 Project Information
 
